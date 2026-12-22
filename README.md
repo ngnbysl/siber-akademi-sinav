@@ -78,29 +78,88 @@ Test yarıda kesilirse kalan deneme verilerini silmek için:
 sudo docker compose exec sinav node tools/loadtest.js --url http://localhost:3000 --admin YONETICIKODU --temizle
 ```
 
-## 6. HTTPS (Let's Encrypt)
+## 6. HTTPS (Let's Encrypt) – panel.ituctf.com.tr
 
-Ön koşullar: alan adının DNS'te **genel IP'nizi** gösteren bir A kaydı olmalı ve modem/güvenlik duvarında **TCP 80 ve 443** sunucuya yönlendirilmiş olmalı.
+Sistemin adresi: **https://panel.ituctf.com.tr**. Sertifikayı Caddy, Let's Encrypt'ten kendisi alır ve süresi dolmadan kendisi yeniler.
+
+### 6.1 DNS kaydı
+
+Alan adı panelinde:
+
+| Tür | Ad | Değer |
+|---|---|---|
+| A | `panel` | kurumun **genel (public) IP adresi** |
+
+`192.168.85.155` buraya yazılmaz; o yerel ağ adresi. Kaydın yayıldığını kontrol etmek için (sunucuda ya da Windows'ta):
+
+```bash
+nslookup panel.ituctf.com.tr
+```
+
+Çıktıda genel IP görünmeli.
+
+### 6.2 Port yönlendirme
+
+Modem ya da güvenlik duvarında (pfSense: *Firewall → NAT → Port Forward*):
+
+| Dış port | Hedef |
+|---|---|
+| TCP 80 | 192.168.85.155:80 |
+| TCP 443 | 192.168.85.155:443 |
+
+Let's Encrypt, sertifikayı vermeden önce sunucuya internetten ulaşarak alan adının size ait olduğunu doğrular.
+
+### 6.3 Sunucuda ayar
 
 ```bash
 cd /opt/sinav-sistemi
-sudo sed -i 's/^SITE_ADRESI=.*/SITE_ADRESI=sinav.alanadiniz.com/' .env     # kendi alan adınızı yazın
+sudo sed -i 's/^SITE_ADRESI=.*/SITE_ADRESI=panel.ituctf.com.tr/' .env
+grep SITE_ADRESI .env
+sudo ufw allow 80,443/tcp
 sudo bash kur.sh
-sudo docker compose logs caddy | grep -i -E "certificate|error"            # "certificate obtained successfully" görünmeli
 ```
 
-Alan adını kaldırıp IP ile (http) çalışmaya dönmek için:
+`grep` satırı `SITE_ADRESI=panel.ituctf.com.tr` yazmalı. `ufw` kurulu değilse o satır hata verir; atlayabilirsiniz.
+
+### 6.4 Kontrol
+
+```bash
+cd /opt/sinav-sistemi
+sudo docker compose logs caddy | grep -i -E "certificate|error"
+```
+
+`certificate obtained successfully` görünüyorsa tamamdır. Tarayıcıda **https://panel.ituctf.com.tr** açılmalı. Öğrenciler, eğitmenler ve yönetici aynı adresi kullanır; `http` ile girenler otomatik olarak `https`'e yönlenir.
+
+### 6.5 Sertifika alınamazsa
+
+| Kayıtlarda görünen | Neden | Ne yapmalı |
+|---|---|---|
+| `no such host`, `NXDOMAIN`, DNS hatası | A kaydı yok ya da henüz yayılmadı | Kaydı kontrol edin; birkaç dakika–saat bekleyip `sudo bash kur.sh` |
+| `timeout`, `connection refused` | 80/443 yönlendirmesi eksik | Telefonun mobil verisiyle `http://panel.ituctf.com.tr` açmayı deneyin; açılmıyorsa yönlendirmeyi kontrol edin |
+| `too many failed authorizations`, `rateLimited` | Çok sayıda başarısız deneme | Sorunu düzeltin, 1 saat bekleyip `sudo bash kur.sh` |
+
+Kayıtları canlı izlemek için:
+
+```bash
+cd /opt/sinav-sistemi && sudo docker compose logs -f caddy
+```
+
+### 6.6 Kurum içinden açılmıyorsa
+
+Dışarıdan açılıp kurum ağından açılmıyorsa modem, kendi genel IP'sine içeriden gelen isteği yönlendiremiyordur. pfSense'te **Services → DNS Resolver → Host Overrides** bölümüne ekleyin:
+
+| Host | Domain | IP |
+|---|---|---|
+| `panel` | `ituctf.com.tr` | `192.168.85.155` |
+
+Kaydedip **Apply Changes** deyin. Kurum içindeki bilgisayarlar artık adresi doğrudan sunucuya çözer.
+
+### 6.7 Alan adını kaldırıp IP ile (http) çalışmaya dönmek
 
 ```bash
 cd /opt/sinav-sistemi
 sudo sed -i 's/^SITE_ADRESI=.*/SITE_ADRESI=:80/' .env
 sudo bash kur.sh
-```
-
-Güvenlik duvarı açıksa:
-
-```bash
-sudo ufw allow 80,443/tcp
 ```
 
 ## 7. Yedekler
