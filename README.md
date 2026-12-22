@@ -72,11 +72,39 @@ sudo docker compose exec sinav node tools/loadtest.js --url http://localhost:300
 
 Sonunda "BAŞARILI" yazmalı. Test, geçici bir deneme modülü, sınavı ve öğrencileri oluşturur; bitince bunları ve sonuç kayıtlarını kendisi siler. Gerçek verilere dokunmaz. Gerçek bir sınav sürerken çalıştırmayın.
 
-Test yarıda kesilirse kalan deneme verilerini silmek için:
+### 5.1 Test verilerini silmek
+
+Test yarıda kesildiyse ya da sistemin eski bir sürümüyle çalıştırıldıysa kalan deneme verilerini silmek için:
 
 ```bash
+cd /opt/sinav-sistemi
 sudo docker compose exec sinav node tools/loadtest.js --url http://localhost:3000 --admin YONETICIKODU --temizle
 ```
+
+Çıktıda `Test verileri silindi: ... öğrenci, ... sonuç, ...` görünmeli. Panel açıksa sayfayı yenileyin (F5).
+
+Silinenler: "M99 Yük Testi" modülü, YUK-TESTI sınavı, kodu `YUK-` **ve** adı `Yük Testi` ile başlayan deneme öğrencileri, bu sınavın sonuç, cevap ve oturum kayıtları. Gerçek verilere dokunmaz.
+
+### 5.2 Test verileri silinmiyorsa
+
+Sunucu büyük ihtimalle eski sürümde. Önce sürümü kontrol edin:
+
+```bash
+cd /opt/sinav-sistemi
+git log --oneline -1
+sudo docker compose exec sinav ls /app | grep yuktesti
+```
+
+- `git log` satırı `00be01e` ise ya da hata veriyorsa, sunucu eski sürümde.
+- `grep yuktesti` boş çıkıyorsa, çalışan sistemde temizleme özelliği yok.
+
+Bu durumda güncelleyin, sonra 5.1'deki silme komutunu yeniden çalıştırın:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ngnbysl/siber-akademi-sinav/main/kurulum.sh | sudo bash
+```
+
+Silme komutu `Bu giriş kodu bulunamadı` ya da `Bu işlem için yönetici kodu gerekir` derse, `--admin` sonrasına **yönetici** kodunu yazdığınızdan emin olun (eğitmen kodu çalışmaz).
 
 ## 6. HTTPS (Let's Encrypt) – panel.ituctf.com.tr
 
