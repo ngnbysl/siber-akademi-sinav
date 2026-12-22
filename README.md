@@ -65,14 +65,18 @@ sudo docker compose exec sinav node tools/selftest.js   # otomatik testler
 
 ## 5. Yük testi (200 kişi)
 
-Gerçek soruları ve öğrencileri girmeden **önce** çalıştırın; sisteme deneme modülü ve deneme öğrencileri ekler.
-
 ```bash
 cd /opt/sinav-sistemi
 sudo docker compose exec sinav node tools/loadtest.js --url http://localhost:3000 --admin YONETICIKODU --n 200
 ```
 
-Sonunda "BAŞARILI" yazmalı.
+Sonunda "BAŞARILI" yazmalı. Test, geçici bir deneme modülü, sınavı ve öğrencileri oluşturur; bitince bunları ve sonuç kayıtlarını kendisi siler. Gerçek verilere dokunmaz. Gerçek bir sınav sürerken çalıştırmayın.
+
+Test yarıda kesilirse kalan deneme verilerini silmek için:
+
+```bash
+sudo docker compose exec sinav node tools/loadtest.js --url http://localhost:3000 --admin YONETICIKODU --temizle
+```
 
 ## 6. HTTPS (Let's Encrypt)
 

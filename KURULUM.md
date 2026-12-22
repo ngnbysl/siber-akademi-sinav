@@ -122,17 +122,20 @@ Tarayıcıda `kur.sh`'nin gösterdiği adresi açın ve ilk yönetici koduyla gi
 Kodu daha sonra görmek için: `sudo cat /opt/sinav-sistemi/data/ILK-YONETICI-KODU.txt`.
 Giriş yaptıktan sonra kodu bir yere not edip bu dosyayı silin: `sudo rm /opt/sinav-sistemi/data/ILK-YONETICI-KODU.txt`.
 
-## 4. Yük testi (gerçek verileri aktarmadan ÖNCE)
+## 4. Yük testi
 
-Komutları `/opt/sinav-sistemi` klasöründe çalıştırın.
-
-Bu test, sunucunuzda 200 öğrencinin aynı anda sınava girmesini taklit eder. Sisteme test modülü, test sınavı ve test öğrencileri ekler. Bunlar 5. adımdaki aktarımla tamamen silinir; o yüzden testi aktarımdan önce yapın.
+Bu test, sunucunuzda 200 öğrencinin aynı anda sınava girmesini taklit eder. Komutları `/opt/sinav-sistemi` klasöründe çalıştırın:
 
 ```bash
 sudo docker compose exec sinav node tools/loadtest.js --url http://localhost:3000 --admin YONETICIKODU --n 200
 ```
 
 Sonunda **"BAŞARILI: Tüm öğrencilerin sınavı eksiksiz kaydedildi."** yazmalı. Tabloda "en yavaş" sütunu birkaç saniyenin altındaysa sunucu yeterli demektir.
+
+Test, geçici olarak "M99 Yük Testi" modülü, YUK-TESTI sınavı ve YUK-001… öğrencileri oluşturur. Bitince bunları ve bunlara ait sonuç, cevap ve oturum kayıtlarını kendisi siler; gerçek verilere dokunmaz. Gerçek bir sınav sürerken çalıştırmayın, sunucuya yük bindirir.
+
+- Test yarıda kesilirse kalanları silmek için komutun sonuna `--n 200` yerine `--temizle` yazın.
+- Deneme verilerini incelemek için silinmesin isterseniz sonuna `--birak` ekleyin; sonra `--temizle` ile silin.
 
 ## 5. Google tablosundaki verileri aktarın
 

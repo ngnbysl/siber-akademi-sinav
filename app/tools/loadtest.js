@@ -5,9 +5,11 @@
  *
  * Kullanım:  node tools/loadtest.js --url https://sinav.alanadi.com --admin YONETICIKODU --n 200
  *
- * DİKKAT: Test, sisteme "M99 Yük Testi" modülü, YUK-TESTI sınavı ve YUK-001... öğrencileri ekler.
- * Bu yüzden gerçek verileri aktarmadan ÖNCE, yeni kurulmuş boş sistemde çalıştırın.
- * Google tablosunu aktarmak (import-xlsx) test verilerini de tamamen siler.
+ * Test, sisteme geçici olarak "M99 Yük Testi" modülü, YUK-TESTI sınavı ve YUK-001... öğrencileri ekler;
+ * bittiğinde bunları ve sonuç/cevap kayıtlarını kendisi siler. Gerçek verilere dokunmaz.
+ * Ek seçenekler:  --birak   test verilerini silme (incelemek için)
+ *                 --temizle yalnızca daha önce kalan test verilerini sil
+ * Gerçek bir sınav sürerken çalıştırmayın: sunucuya yük bindirir.
  */
 const args = {};
 process.argv.slice(2).forEach((a, i, all) => { if (a.startsWith('--')) args[a.slice(2)] = all[i + 1] && !all[i + 1].startsWith('--') ? all[i + 1] : true; });
@@ -37,7 +39,15 @@ async function api(fn, ...a) {
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const pct = (arr, p) => { const a = arr.slice().sort((x, y) => x - y); return a.length ? a[Math.min(a.length - 1, Math.floor(a.length * p))] : 0; };
 
+async function cleanup() {
+  const n = await api('yukTestiTemizle', ADMIN);
+  console.log('Test verileri silindi: ' + n.ogrenci + ' öğrenci, ' + n.sonuc + ' sonuç, ' + n.cevap + ' cevap, ' + n.oturum + ' oturum, '
+    + n.sinav + ' sınav, ' + n.modul + ' modül.');
+}
+
 (async () => {
+  if (args.temizle) { await cleanup(); process.exit(0); }
+  await cleanup();   // önceki testten kalan varsa temiz başla
   console.log('Hazırlık: ' + URL_ + ' üzerinde test modülü, ' + POOL + ' soru ve ' + N + ' öğrenci oluşturuluyor...');
   const login = await api('tApiLogin', ADMIN);
   if (!login.admin) throw new Error('Bu kod yönetici kodu değil.');
@@ -102,5 +112,7 @@ const pct = (arr, p) => { const a = arr.slice().sort((x, y) => x - y); return a.
   console.log('\nTam puanla kaydedilen sonuç: ' + full + ' / ' + N);
   if (failed.length) console.log('Sorun yaşayan öğrenci: ' + failed.length + ' (ör. ' + failed[0].code + ': ' + failed[0].error + ')');
   console.log(full === N && !failed.length ? '\nBAŞARILI: Tüm öğrencilerin sınavı eksiksiz kaydedildi.' : '\nUYARI: Bazı öğrencilerin sınavı eksik kaldı.');
+  if (args.birak) console.log('\nTest verileri bırakıldı (--birak). Silmek için aynı komutu --temizle ile çalıştırın.');
+  else { console.log(''); await cleanup(); }
   process.exit(full === N && !failed.length ? 0 : 2);
 })().catch(e => { console.error('Test durdu: ' + e.message); process.exit(1); });

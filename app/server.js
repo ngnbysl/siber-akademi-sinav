@@ -11,6 +11,7 @@ const path = require('path');
 const { Book } = require('./store');
 const { createRuntime } = require('./gas');
 const { ensureInitialData } = require('./init');
+const { cleanupLoadTest } = require('./yuktesti');
 
 const PORT = Number(process.env.PORT || 3000);
 const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(__dirname, '..', 'data'));
@@ -104,6 +105,16 @@ async function handleApi(req, res, name) {
     if (!Array.isArray(args)) throw new Error('Geçersiz istek.');
   } catch (e) { return sendJson(res, e.status || 400, { ok: false, error: e.message || 'Geçersiz istek.' }); }
   currentBase = baseFromRequest(req);
+  if (name === 'yukTestiTemizle') {
+    // Yük testi verilerini siler; yalnızca yönetici kodu ile.
+    try {
+      if (!rt.ctx.findTeacher_(args[0]).admin) throw new Error('Bu işlem için yönetici kodu gerekir.');
+      return sendJson(res, 200, { ok: true, r: cleanupLoadTest(book) });
+    } catch (e) {
+      if (/bulunamadı/.test(e.message)) noteFail(ip);
+      return sendJson(res, 200, { ok: false, error: e.message });
+    }
+  }
   try {
     const r = rt.call(name, args);
     return sendJson(res, 200, { ok: true, r });
