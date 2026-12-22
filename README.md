@@ -87,24 +87,33 @@ Silinenler: "M99 Yük Testi" modülü, YUK-TESTI sınavı, kodu `YUK-` **ve** ad
 
 ### 5.2 Test verileri silinmiyorsa
 
-Sunucu büyük ihtimalle eski sürümde. Önce sürümü kontrol edin:
+Sunucuda şu komutları çalıştırın (`YONETICIKODU` yerine kendi kodunuzu yazın):
 
 ```bash
 cd /opt/sinav-sistemi
 git log --oneline -1
 sudo docker compose exec sinav ls /app | grep yuktesti
+sudo docker compose exec sinav node tools/loadtest.js --url http://localhost:3000 --admin YONETICIKODU --temizle
 ```
 
-- `git log` satırı `00be01e` ise ya da hata veriyorsa, sunucu eski sürümde.
-- `grep yuktesti` boş çıkıyorsa, çalışan sistemde temizleme özelliği yok.
+Çıktılara göre:
 
-Bu durumda güncelleyin, sonra 5.1'deki silme komutunu yeniden çalıştırın:
+| Görülen | Anlamı | Ne yapmalı |
+|---|---|---|
+| `git log` hata veriyor ya da `00be01e` | Sunucu eski sürümde | Aşağıdaki güncelleme komutunu çalıştırın |
+| `grep yuktesti` boş çıkıyor | Kod indirilmiş ama çalışan sistem eski; güncelleme yarıda kalmış | Güncelleme komutunu yeniden çalıştırıp hata verip vermediğine bakın |
+| Silme komutu silmek yerine yeni bir test başlatıyor (`Hazırlık: ... 200 öğrenci oluşturuluyor`) | Çalışan sistem eski sürüm; eski sürüm `--temizle` seçeneğini tanımaz ve **yeni deneme verisi ekler** | Hemen Ctrl+C ile durdurun, güncelleyin, sonra silme komutunu tekrar çalıştırın |
+| `Bu giriş kodu bulunamadı` / `Bu işlem için yönetici kodu gerekir` | Kod yanlış ya da yönetici kodu değil | `--admin` sonrasına yönetici kodunu yazın |
+| `Test verileri silindi: 0 öğrenci, ...` ama panelde öğrenci duruyor | Duran öğrenciler yük testinin oluşturduklarından değil (kodları `YUK-` **ve** adları `Yük Testi` ile başlamıyor) | Bunları panelden **Kişiler** sekmesinde tek tek silin |
+| `Test verileri silindi: 200 öğrenci, ...` ama panelde hâlâ görünüyor | Panel eski listeyi gösteriyor | Sayfayı yenileyin (F5) |
+
+Güncelleme komutu:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/ngnbysl/siber-akademi-sinav/main/kurulum.sh | sudo bash
 ```
 
-Silme komutu `Bu giriş kodu bulunamadı` ya da `Bu işlem için yönetici kodu gerekir` derse, `--admin` sonrasına **yönetici** kodunu yazdığınızdan emin olun (eğitmen kodu çalışmaz).
+Güncellemenin tamamlandığını görmek için sonunda `Sistem çalışıyor.` yazmalı; ardından `sudo docker compose exec sinav ls /app | grep yuktesti` komutu `yuktesti.js` göstermeli.
 
 ## 6. HTTPS (Let's Encrypt) – panel.ituctf.com.tr
 
