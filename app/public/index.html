@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Siber Güvenlik Akademisi - Sınav</title>
+<style>
+  :root {
+    --navy: #1F3864; --blue: #2E75B6; --bg: #F4F6FA; --card: #FFFFFF; --text: #1B2430;
+    --muted: #5B6775; --line: #DCE2EA; --ok: #2E7D32; --warn: #B26A00; --danger: #C62828;
+    --answered: #DCEBFA; --flag: #FFF1D6;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+         background: var(--bg); color: var(--text); font-size: 16px; line-height: 1.5; }
+  button { font: inherit; cursor: pointer; border-radius: 8px; border: 1px solid var(--line);
+           background: #fff; color: var(--text); padding: 10px 16px; }
+  button:disabled { cursor: not-allowed; opacity: .55; }
+  button.primary { background: var(--navy); border-color: var(--navy); color: #fff; font-weight: 600; }
+  button.primary:hover:not(:disabled) { background: #16294A; }
+  button.ghost { background: transparent; }
+  input[type=text] { font: inherit; width: 100%; padding: 12px 14px; border: 1px solid var(--line);
+                     border-radius: 8px; background: #fff; }
+  input[type=text]:focus, textarea:focus { outline: 2px solid var(--blue); outline-offset: 1px; }
+  .hidden { display: none !important; }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 24px 16px 80px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 24px; }
+  .brand { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  h1 { font-size: 24px; margin: 4px 0 16px; }
+  h2 { font-size: 19px; margin: 0 0 6px; }
+  .muted { color: var(--muted); }
+  .error { color: var(--danger); margin-top: 12px; min-height: 1.5em; }
+
+  /* Giriş */
+  #login { max-width: 420px; margin: 12vh auto 0; }
+  #login .row { display: flex; gap: 8px; margin-top: 16px; }
+  #login .pw { position: relative; flex: 1; display: flex; }
+  #login .pw input { flex: 1; padding-right: 72px; }
+  #login .pw .eye { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); background: none; border: 0; padding: 4px 8px; font-size: 12px; color: #5b6472; cursor: pointer; }
+  #login input { text-transform: uppercase; letter-spacing: .15em; font-weight: 600; }
+
+  /* Sınav listesi */
+  .exam { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-top: 12px; }
+  .exam .meta { font-size: 14px; color: var(--muted); }
+  .exam .desc { font-size: 14px; margin-top: 6px; white-space: pre-wrap; }
+  .badge { display: inline-block; font-size: 13px; padding: 3px 10px; border-radius: 999px; background: #E8F5E9; color: var(--ok); font-weight: 600; }
+  .topline { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+
+  /* Sınav ekranı */
+  .bar { position: sticky; top: 0; z-index: 5; background: var(--navy); color: #fff; }
+  .bar .in { max-width: 860px; margin: 0 auto; padding: 10px 16px; display: flex; align-items: center; gap: 16px; }
+  .bar .title { flex: 1; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .timer { font-variant-numeric: tabular-nums; font-weight: 700; font-size: 20px; padding: 2px 12px; border-radius: 8px; background: rgba(255,255,255,.12); }
+  .timer.warn { background: #FFB74D; color: #3E2700; }
+  .timer.danger { background: #EF5350; color: #fff; }
+  .save { font-size: 13px; opacity: .85; min-width: 110px; text-align: right; }
+  .nav { display: flex; flex-wrap: wrap; gap: 6px; margin: 16px 0; }
+  .nav button { width: 40px; height: 40px; padding: 0; font-weight: 600; font-size: 14px; position: relative; }
+  .nav button.answered { background: var(--answered); border-color: #9CC3EA; }
+  .nav button.flagged::after { content: ""; position: absolute; top: 3px; right: 3px; width: 8px; height: 8px; border-radius: 50%; background: var(--warn); }
+  .nav button.current { outline: 2px solid var(--navy); outline-offset: 1px; }
+  .qhead { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
+  .qno { font-size: 14px; color: var(--muted); font-weight: 600; }
+  .qtext { white-space: pre-wrap; font-size: 17px; margin: 0 0 16px; }
+  .qtext code, .mono { font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; }
+  .attach { display: inline-block; margin: 0 0 16px; font-size: 15px; color: var(--blue); font-weight: 600; }
+  .opt { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 8px; cursor: pointer; background: #fff; }
+  .opt:hover { border-color: #9CC3EA; }
+  .opt.sel { border-color: var(--navy); background: #EEF3FB; }
+  .opt input { margin-top: 4px; }
+  .opt .lt { font-weight: 700; color: var(--navy); min-width: 1.2em; }
+  textarea { font: inherit; width: 100%; min-height: 90px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; resize: vertical; }
+  .hint { font-size: 13px; color: var(--muted); margin-top: 6px; }
+  .flagbtn { font-size: 14px; padding: 6px 12px; }
+  .flagbtn.on { background: var(--flag); border-color: #E8C27A; }
+  .pager { display: flex; justify-content: space-between; gap: 8px; margin-top: 20px; }
+  .finish { margin-top: 24px; text-align: center; }
+
+  /* Onay penceresi */
+  .modal { position: fixed; inset: 0; background: rgba(15,23,42,.45); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 20; }
+  .modal .card { max-width: 440px; width: 100%; }
+  .modal .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+  .done { text-align: center; max-width: 520px; margin: 10vh auto 0; }
+  .check { width: 56px; height: 56px; border-radius: 50%; background: #E8F5E9; color: var(--ok); display: flex; align-items: center; justify-content: center; font-size: 30px; margin: 0 auto 12px; }
+  .loading { position: fixed; inset: 0; background: rgba(244,246,250,.7); display: flex; align-items: center; justify-content: center; z-index: 30; font-weight: 600; color: var(--navy); }
+
+  /* Marka: giriş, liste ve teslim ekranlarında arka plan görseli */
+  body.themed { background: #1a0509 url("/img/banner.webp") 86% center / cover no-repeat fixed; min-height: 100vh; }
+  body.themed::before { content: ""; position: fixed; inset: 0; z-index: -1;
+    background: linear-gradient(90deg, rgba(16,3,8,.88) 0%, rgba(16,3,8,.55) 55%, rgba(16,3,8,.25) 100%); }
+  body.themed #list .brand, body.themed #list h1 { color: #fff; }
+  body.themed #list .brand { color: rgba(255,255,255,.75); }
+  body.themed #logout { background: rgba(255,255,255,.12); color: #fff; border-color: rgba(255,255,255,.3); }
+  body.themed #list .error { color: #FFB4B4; }
+  .logo { display: block; height: 52px; width: auto; }
+  .logo.small { height: 36px; margin-bottom: 10px; }
+  #login .card { background: rgba(18,6,10,.80); border-color: rgba(255,255,255,.14); color: #fff;
+    -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); box-shadow: 0 20px 50px rgba(0,0,0,.45); text-align: center; padding: 32px 28px 26px; }
+  #login .logo { margin: 0 auto 22px; }
+  #login .rule { height: 1px; background: rgba(255,255,255,.15); margin: 0 0 20px; }
+  #login .brand { color: rgba(255,255,255,.7); }
+  #login h1 { margin-bottom: 6px; }
+  #login .muted { color: rgba(255,255,255,.72); }
+  #login input[type=text] { background: rgba(255,255,255,.95); border-color: transparent; text-align: center; }
+  #login button.primary { background: #E60000; border-color: #E60000; }
+  #login button.primary:hover { background: #C40000; }
+  #login .error { color: #FFB4B4; }
+  @media (max-width: 560px) {
+    .exam { flex-direction: column; align-items: stretch; }
+    .exam .badge { align-self: flex-start; }
+    .topline { flex-wrap: nowrap; }
+    .save { display: none; }
+    .card { padding: 18px; }
+  }
+  #panelFrame { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; z-index: 40; }
+</style>
+</head>
+<body class="themed">
+
+<div id="loading" class="loading hidden">Lütfen bekleyin…</div>
+
+<!-- 1. Giriş -->
+<section id="login" class="wrap">
+  <div class="card">
+    <img class="logo" src="/img/logo.png" alt="Vodafone Business ve İTÜ">
+    <div class="rule"></div>
+    <div class="brand">Siber Güvenlik Akademisi</div>
+    <h1>Sınav Sistemi</h1>
+    <p class="muted">Size verilen giriş kodunu girin.</p>
+    <form id="loginForm" class="row" autocomplete="off">
+      <span class="pw"><input id="code" type="password" maxlength="20" placeholder="Giriş kodu" aria-label="Giriş kodu" autocomplete="off" autocapitalize="characters" spellcheck="false" autofocus>
+      <button type="button" class="eye" id="eye" aria-label="Kodu göster">Göster</button></span>
+      <button class="primary" type="submit">Giriş</button>
+    </form>
+    <div id="loginErr" class="error"></div>
+  </div>
+</section>
+
+<!-- 2. Sınav listesi -->
+<section id="list" class="wrap hidden">
+  <div class="topline">
+    <div>
+      <img class="logo small" src="/img/logo.png" alt="Vodafone Business ve İTÜ">
+      <div class="brand">Siber Güvenlik Akademisi</div>
+      <h1 id="hello"></h1>
+    </div>
+    <button class="ghost" id="logout">Çıkış</button>
+  </div>
+  <div id="exams"></div>
+  <div id="listErr" class="error"></div>
+</section>
+
+<!-- 3. Sınav -->
+<section id="exam" class="hidden">
+  <div class="bar"><div class="in">
+    <div class="title" id="examTitle"></div>
+    <div class="save" id="saveState"></div>
+    <div class="timer" id="timer" aria-live="polite">--:--</div>
+  </div></div>
+  <div class="wrap">
+    <div class="nav" id="nav" aria-label="Sorular"></div>
+    <div class="card" id="qcard"></div>
+    <div class="pager">
+      <button id="prev">← Önceki</button>
+      <button id="next" class="primary">Sonraki →</button>
+    </div>
+    <div class="finish"><button id="finishBtn">Sınavı bitir ve teslim et</button></div>
+    <div id="examErr" class="error"></div>
+  </div>
+</section>
+
+<!-- 4. Teslim edildi -->
+<section id="done" class="wrap hidden">
+  <div class="card done">
+    <div class="check">✓</div>
+    <h2>Cevaplarınız teslim edildi</h2>
+    <p class="muted" id="doneMsg">Sonuçları eğitmeniniz açıklayacak.</p>
+    <button class="primary" id="backToList">Sınav listesine dön</button>
+  </div>
+</section>
+
+<div id="modal" class="modal hidden" role="dialog" aria-modal="true">
+  <div class="card">
+    <h2 id="mTitle"></h2>
+    <p id="mBody" class="muted" style="white-space:pre-wrap"></p>
+    <div class="actions">
+      <button id="mCancel">Vazgeç</button>
+      <button id="mOk" class="primary">Tamam</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ---------- Sunucu çağrısı ---------- */
+function call(fn) {
+  const args = Array.prototype.slice.call(arguments, 1);
+  return callApi(fn, args, 0);
+}
+async function callApi(fn, args, attempt) {
+  let res, data;
+  try {
+    res = await fetch('/api/' + fn, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(args), cache: 'no-store' });
+    data = await res.json();
+  } catch (e) {
+    // Ağ kesintisi: kısa aralıklarla birkaç kez yeniden dener.
+    if (attempt < 3) { await new Promise(r => setTimeout(r, 800 * (attempt + 1) + Math.random() * 600)); return callApi(fn, args, attempt + 1); }
+    throw new Error('Sunucuya ulaşılamadı. İnternet bağlantınızı kontrol edip tekrar deneyin.');
+  }
+  if (res.status >= 500 && attempt < 3) { await new Promise(r => setTimeout(r, 800 * (attempt + 1) + Math.random() * 600)); return callApi(fn, args, attempt + 1); }
+  if (!data || !data.ok) throw new Error((data && data.error) || 'Beklenmeyen bir hata oluştu.');
+  return data.r;
+}
+
+/* ---------- Durum ---------- */
+const S = { code: '', name: '', exam: null, idx: 0, answers: {}, flags: {}, offset: 0,
+            dirty: false, saving: false, saveTimer: null, tick: null, submitting: false };
+const $ = id => document.getElementById(id);
+const show = id => { ['login', 'list', 'exam', 'done'].forEach(x => $(x).classList.toggle('hidden', x !== id)); document.body.classList.toggle('themed', id !== 'exam'); };
+const busy = on => $('loading').classList.toggle('hidden', !on);
+function el(tag, attrs, kids) {
+  const e = document.createElement(tag);
+  Object.keys(attrs || {}).forEach(k => {
+    if (k === 'text') e.textContent = attrs[k];
+    else if (k === 'cls') e.className = attrs[k];
+    else if (k.slice(0, 2) === 'on') e.addEventListener(k.slice(2), attrs[k]);
+    else e.setAttribute(k, attrs[k]);
+  });
+  (kids || []).forEach(c => c && e.appendChild(c));
+  return e;
+}
+function confirmBox(title, body, okText, cancelText) {
+  return new Promise(res => {
+    $('mTitle').textContent = title; $('mBody').textContent = body;
+    $('mOk').textContent = okText || 'Tamam';
+    $('mCancel').classList.toggle('hidden', cancelText === null);
+    $('mCancel').textContent = cancelText || 'Vazgeç';
+    $('modal').classList.remove('hidden');
+    const done = v => { $('modal').classList.add('hidden'); $('mOk').onclick = $('mCancel').onclick = null; res(v); };
+    $('mOk').onclick = () => done(true); $('mCancel').onclick = () => done(false);
+  });
+}
+
+/* ---------- Giriş ve liste ---------- */
+$('loginForm').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  $('loginErr').textContent = '';
+  const code = $('code').value.trim().toUpperCase();
+  if (!code) { $('loginErr').textContent = 'Giriş kodunu girin.'; return; }
+  busy(true);
+  let d = null;
+  try { d = await call('apiLogin', code); }
+  catch (e) { $('loginErr').textContent = e.message; }
+  finally { busy(false); }
+  if (d && d.staff) { $('code').value = ''; hideCode(); openPanel(d.panelUrl, code); }
+  else if (d) renderList(d);
+});
+
+/* ---------- Eğitmen ve yönetici: aynı ekrandan yönetim paneline ---------- */
+const P = { frame: null, code: '', timer: null };
+function openPanel(url, code) {
+  closePanel();
+  P.code = code; busy(true);
+  P.frame = el('iframe', { id: 'panelFrame', src: url, title: 'Yönetim Paneli', allow: 'clipboard-write' });
+  document.body.appendChild(P.frame);
+  P.timer = setTimeout(() => busy(false), 20000);
+}
+function closePanel() {
+  if (P.frame) P.frame.remove();
+  P.frame = null; P.code = ''; clearTimeout(P.timer); busy(false);
+}
+function fromPanel(src) {
+  if (!P.frame || !src) return false;
+  let w = src;
+  for (let i = 0; i < 8; i++) {
+    if (w === P.frame.contentWindow) return true;
+    let up; try { up = w.parent; } catch (e) { return false; }
+    if (!up || up === w) return false;
+    w = up;
+  }
+  return false;
+}
+window.addEventListener('message', ev => {
+  const d = ev.data || {};
+  if (!fromPanel(ev.source)) return;
+  if (d.type === 'sga-panel-ready' && P.code) {
+    ev.source.postMessage({ type: 'sga-autologin', code: P.code }, '*');
+    P.code = ''; clearTimeout(P.timer); busy(false);
+  } else if (d.type === 'sga-logout') {
+    closePanel(); $('code').value = ''; hideCode(); show('login');
+  }
+});
+
+$('logout').onclick = () => { S.code = ''; $('code').value = ''; hideCode(); show('login'); };
+function hideCode() { $('code').type = 'password'; $('eye').textContent = 'Göster'; $('eye').setAttribute('aria-label', 'Kodu göster'); }
+$('eye').onclick = () => {
+  const open = $('code').type === 'password';
+  $('code').type = open ? 'text' : 'password';
+  $('eye').textContent = open ? 'Gizle' : 'Göster';
+  $('eye').setAttribute('aria-label', open ? 'Kodu gizle' : 'Kodu göster');
+  $('code').focus();
+};
+$('backToList').onclick = refreshList;
+
+async function refreshList() {
+  busy(true);
+  try { renderList(await call('apiLogin', S.code)); }
+  catch (e) { show('list'); $('listErr').textContent = e.message; }
+  finally { busy(false); }
+}
+
+function renderList(data) {
+  S.code = data.code; S.name = data.name;
+  $('hello').textContent = 'Merhaba, ' + data.name;
+  $('listErr').textContent = '';
+  const box = $('exams'); box.innerHTML = '';
+  if (!data.exams.length) box.appendChild(el('div', { cls: 'card muted', text: 'Şu anda açık bir sınav yok.' }));
+  data.exams.forEach(x => {
+    let action;
+    if (x.status === 'tamamlandi') action = el('span', { cls: 'badge', text: 'Teslim edildi' });
+    else if (x.status === 'kapali') action = el('button', { disabled: 'disabled', text: x.info || 'Kapalı' });
+    else action = el('button', { cls: 'primary', text: x.status === 'devam' ? 'Kaldığın yerden devam et' : 'Sınava başla',
+                                 onclick: () => startExam(x) });
+    box.appendChild(el('div', { cls: 'card exam' }, [
+      el('div', {}, [
+        el('h2', { text: x.title }),
+        el('div', { cls: 'meta', text: x.count + ' soru · ' + x.minutes + ' dakika' }),
+        x.desc ? el('div', { cls: 'desc', text: x.desc }) : null
+      ]),
+      action
+    ]));
+  });
+  show('list');
+}
+
+async function startExam(x) {
+  if (x.status !== 'devam') {
+    const ok = await confirmBox(x.title,
+      'Süre, Başla düğmesine bastığınız anda işlemeye başlar ve durdurulamaz (' + x.minutes + ' dakika).\n\n' +
+      'Sayfa kapanırsa aynı kodla girip kaldığınız yerden devam edebilirsiniz. Cevaplarınız otomatik kaydedilir.',
+      'Başla', 'Vazgeç');
+    if (!ok) return;
+  }
+  busy(true);
+  try {
+    const d = await call('apiStart', S.code, x.id);
+    S.exam = d; S.idx = 0; S.answers = Object.assign({}, d.saved || {}); S.flags = {};
+    S.offset = d.serverNow - Date.now(); S.dirty = false; S.submitting = false;
+    $('examTitle').textContent = d.title; $('saveState').textContent = ''; $('examErr').textContent = '';
+    show('exam'); renderNav(); renderQ(); startTimer();
+  } catch (e) { $('listErr').textContent = e.message; }
+  finally { busy(false); }
+}
+
+/* ---------- Soru ekranı ---------- */
+function answered(k) { const v = S.answers[k]; return v != null && String(v).trim() !== ''; }
+
+function renderNav() {
+  const nav = $('nav'); nav.innerHTML = '';
+  S.exam.questions.forEach((q, i) => {
+    const b = el('button', { text: String(i + 1), 'aria-label': 'Soru ' + (i + 1), onclick: () => { S.idx = i; renderQ(); } });
+    b.classList.toggle('answered', answered(q.key));
+    b.classList.toggle('flagged', !!S.flags[q.key]);
+    b.classList.toggle('current', i === S.idx);
+    nav.appendChild(b);
+  });
+}
+
+function setAnswer(k, v) {
+  S.answers[k] = v; S.dirty = true;
+  $('saveState').textContent = 'Kaydedilecek…';
+  clearTimeout(S.saveTimer); S.saveTimer = setTimeout(saveNow, 4000);
+  renderNav();
+}
+
+function renderQ() {
+  const q = S.exam.questions[S.idx];
+  const card = $('qcard'); card.innerHTML = '';
+  const flag = el('button', { cls: 'flagbtn' + (S.flags[q.key] ? ' on' : ''), text: S.flags[q.key] ? '★ Sonra bakılacak' : '☆ Sonra bak',
+    onclick: () => { S.flags[q.key] = !S.flags[q.key]; renderQ(); } });
+  card.appendChild(el('div', { cls: 'qhead' }, [
+    el('div', { cls: 'qno', text: 'Soru ' + (S.idx + 1) + ' / ' + S.exam.questions.length }), flag]));
+  card.appendChild(el('p', { cls: 'qtext', text: q.text }));
+  if (q.attachment) card.appendChild(el('a', { cls: 'attach', href: q.attachment, target: '_blank', rel: 'noopener', text: '📎 Ek dosyayı aç' }));
+
+  const cur = S.answers[q.key];
+  if (q.type === 'Çoktan seçmeli' || q.type === 'Doğru/Yanlış') {
+    const opts = q.type === 'Doğru/Yanlış' ? [{ k: 'D', t: 'Doğru' }, { k: 'Y', t: 'Yanlış' }] : q.options;
+    const labels = 'ABCDE';
+    opts.forEach((o, i) => {
+      const id = 'o_' + i;
+      const input = el('input', { type: 'radio', name: 'opt', id: id, value: o.k });
+      if (cur === o.k) input.checked = true;
+      input.addEventListener('change', () => { setAnswer(q.key, o.k); renderQ(); });
+      const kids = [input];
+      if (q.type === 'Çoktan seçmeli') kids.push(el('span', { cls: 'lt', text: labels[i] + ')' }));
+      kids.push(el('span', { text: o.t }));
+      card.appendChild(el('label', { cls: 'opt' + (cur === o.k ? ' sel' : ''), for: id }, kids));
+    });
+    if (cur) card.appendChild(el('button', { cls: 'ghost hint', text: 'Seçimi temizle', onclick: () => { setAnswer(q.key, ''); renderQ(); } }));
+  } else {
+    const ta = el('textarea', { 'aria-label': 'Cevabınız', placeholder: 'Cevabınızı yazın', maxlength: '500', spellcheck: 'false' });
+    ta.value = cur || '';
+    ta.addEventListener('input', () => setAnswer(q.key, ta.value));
+    card.appendChild(ta);
+    card.appendChild(el('div', { cls: 'hint', text: 'Büyük/küçük harf ve boşluklar puanlamayı etkilemez.' }));
+  }
+  $('prev').disabled = S.idx === 0;
+  $('next').textContent = S.idx === S.exam.questions.length - 1 ? 'Bitir' : 'Sonraki →';
+  renderNav();
+}
+
+$('prev').onclick = () => { if (S.idx > 0) { S.idx--; renderQ(); window.scrollTo(0, 0); } };
+$('next').onclick = () => {
+  if (S.idx < S.exam.questions.length - 1) { S.idx++; renderQ(); window.scrollTo(0, 0); }
+  else finishExam();
+};
+$('finishBtn').onclick = () => finishExam();
+
+/* ---------- Kayıt, süre, teslim ---------- */
+async function saveNow() {
+  if (!S.dirty || S.saving || S.submitting || !S.exam) return;
+  S.saving = true; S.dirty = false;
+  $('saveState').textContent = 'Kaydediliyor…';
+  try {
+    await call('apiSave', S.code, S.exam.examId, S.answers);
+    const t = new Date();
+    $('saveState').textContent = 'Kaydedildi ' + String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0');
+  } catch (e) {
+    S.dirty = true;
+    $('saveState').textContent = 'Kaydedilemedi, tekrar denenecek';
+  } finally {
+    S.saving = false;
+    if (S.dirty) { clearTimeout(S.saveTimer); S.saveTimer = setTimeout(saveNow, 8000); }
+  }
+}
+
+function remainingMs() { return S.exam.deadline - (Date.now() + S.offset); }
+
+function startTimer() {
+  clearInterval(S.tick);
+  const draw = () => {
+    const ms = Math.max(0, remainingMs());
+    const s = Math.floor(ms / 1000);
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+    $('timer').textContent = (h ? h + ':' + String(m).padStart(2, '0') : String(m).padStart(2, '0')) + ':' + String(sec).padStart(2, '0');
+    $('timer').classList.toggle('warn', ms <= 5 * 60000 && ms > 60000);
+    $('timer').classList.toggle('danger', ms <= 60000);
+    if (ms <= 0) { clearInterval(S.tick); submit(true); }
+  };
+  draw(); S.tick = setInterval(draw, 1000);
+}
+
+async function finishExam() {
+  const qs = S.exam.questions;
+  const blank = qs.filter(q => !answered(q.key)).length;
+  const flagged = qs.filter(q => S.flags[q.key]).length;
+  let msg = (qs.length - blank) + ' / ' + qs.length + ' soru cevaplandı.';
+  if (blank) msg += '\n' + blank + ' soru boş.';
+  if (flagged) msg += '\n' + flagged + ' soruyu "sonra bak" olarak işaretlediniz.';
+  msg += '\n\nTeslim ettikten sonra cevaplarınızı değiştiremezsiniz.';
+  if (await confirmBox('Sınavı teslim et', msg, 'Teslim et', 'Sınava dön')) submit(false);
+}
+
+async function submit(auto, attempt) {
+  if (S.submitting && !attempt) return;
+  S.submitting = true; clearTimeout(S.saveTimer); clearInterval(S.tick);
+  busy(true);
+  try {
+    await call('apiSubmit', S.code, S.exam.examId, S.answers, !!auto);
+    busy(false);
+    $('doneMsg').textContent = (auto ? 'Süre doldu ve cevaplarınız otomatik olarak teslim edildi. ' : '') + 'Sonuçları eğitmeniniz açıklayacak.';
+    S.exam = null; show('done');
+  } catch (e) {
+    busy(false);
+    const n = (attempt || 0) + 1;
+    if (n < 4) { $('examErr').textContent = 'Teslim edilemedi, tekrar deneniyor… (' + e.message + ')'; setTimeout(() => submit(auto, n), 3000 * n); }
+    else { S.submitting = false; $('examErr').textContent = 'Teslim edilemedi: ' + e.message + ' İnternet bağlantınızı kontrol edip "Sınavı bitir" düğmesine tekrar basın.'; }
+  }
+}
+
+window.addEventListener('beforeunload', e => {
+  if (S.exam && !S.submitting) { if (S.dirty) saveNow(); e.preventDefault(); e.returnValue = ''; }
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
+</script>
+
+</body>
+</html>

@@ -1,0 +1,5 @@
+data/
+caddy/
+.env
+node_modules/
+*.tar.gz

@@ -1,0 +1,31 @@
+# Her şey bu klasörde durur (program, ayarlar, veritabanı, yüklenen dosyalar, yedekler, HTTPS sertifikaları).
+# Taşımak için: ./tasi-paketle.sh   Kurmak/başlatmak için: sudo ./kur.sh
+services:
+  sinav:
+    build: .
+    image: sinav-sistemi:latest
+    container_name: sinav
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - ./data:/data
+    # Sunucuda zaten nginx/Apache varsa onlar bu porta yönlendirebilir (KURULUM.md, Yol B).
+    ports:
+      - "127.0.0.1:3000:3000"
+
+  # HTTPS sertifikasını kendisi alan web sunucusu (alan adı yoksa IP adresiyle http çalışır).
+  caddy:
+    image: caddy:2-alpine
+    container_name: sinav-caddy
+    profiles: ["caddy"]
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./caddy/data:/data
+      - ./caddy/config:/config
+    depends_on:
+      - sinav

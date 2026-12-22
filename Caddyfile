@@ -1,0 +1,8 @@
+# SITE_ADRESI .env dosyasından gelir:  ":80" -> IP adresiyle http,  "sinav.ornek.com" -> otomatik HTTPS
+{$SITE_ADRESI} {
+	encode gzip
+	request_body {
+		max_size 32MB
+	}
+	reverse_proxy sinav:3000
+}
