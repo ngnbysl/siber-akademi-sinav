@@ -149,36 +149,76 @@ Sonra paneli **F5** ile yenileyin.
 
 ## 6. HTTPS (Let's Encrypt) – panel.ituctf.com.tr
 
-Sistemin adresi: **https://panel.ituctf.com.tr**. Sertifikayı Caddy, Let's Encrypt'ten kendisi alır ve süresi dolmadan kendisi yeniler.
+Alan adı tanımlandığında sistem **iki adresten birden** açılır:
 
-### 6.1 DNS kaydı
-
-Alan adı panelinde:
-
-| Tür | Ad | Değer |
+| Adres | Kimler için | Bağlantı |
 |---|---|---|
-| A | `panel` | kurumun **genel (public) IP adresi** |
+| `https://panel.ituctf.com.tr` | internetten ve kurum içinden | şifreli (HTTPS), sertifika otomatik |
+| `http://192.168.85.155` | yalnızca kurum içinden | şifresiz (HTTP), eskisi gibi |
 
-`192.168.85.155` buraya yazılmaz; o yerel ağ adresi. Kaydın yayıldığını kontrol etmek için (sunucuda ya da Windows'ta):
+Alan adı tarafı henüz çalışmasa bile IP ile erişim kesilmez. Let's Encrypt `192.168.x.x` gibi yerel adreslere sertifika vermez; bu yüzden IP adresi `http` olarak kalır.
+
+Sertifikayı Caddy, Let's Encrypt'ten kendisi alır ve süresi dolmadan kendisi yeniler. Aşağıdaki adımları sırayla yapın; her adımın sonunda bir kontrol var.
+
+### 6.0 Sistemi güncelleyin (bir kez)
+
+"İki adresten birden açılma" özelliği bu sürümle geldi:
 
 ```bash
-nslookup panel.ituctf.com.tr
+curl -fsSL https://raw.githubusercontent.com/ngnbysl/siber-akademi-sinav/main/kurulum.sh | sudo bash
 ```
 
-Çıktıda genel IP görünmeli.
+Sonunda `Sistem çalışıyor.` yazmalı.
 
-### 6.2 Port yönlendirme
+### 6.1 Genel IP adresinizi öğrenin
 
-Modem ya da güvenlik duvarında (pfSense: *Firewall → NAT → Port Forward*):
+Sunucuda:
 
-| Dış port | Hedef |
+```bash
+curl -s https://ifconfig.me; echo
+```
+
+Çıkan adres kurumunuzun internete çıktığı **genel IP**'dir (ör. `85.105.12.34`). `192.168.` ile başlıyorsa genel IP değildir; ağ yöneticinize sorun.
+
+### 6.2 DNS kaydı
+
+`ituctf.com.tr` alan adını aldığınız firmanın panelinde **DNS yönetimi**'ne yeni kayıt ekleyin:
+
+| Alan | Değer |
 |---|---|
-| TCP 80 | 192.168.85.155:80 |
-| TCP 443 | 192.168.85.155:443 |
+| Tür | **A** |
+| Ad / Host | **panel** |
+| Değer / IP | 6.1'deki genel IP |
 
-Let's Encrypt, sertifikayı vermeden önce sunucuya internetten ulaşarak alan adının size ait olduğunu doğrular.
+Cloudflare kullanıyorsanız turuncu bulutu kapatın (**DNS only**).
 
-### 6.3 Sunucuda ayar
+**Kontrol** (Windows komut isteminde; birkaç dakika–bir saat sürebilir):
+
+```
+nslookup panel.ituctf.com.tr 8.8.8.8
+```
+
+Genel IP görünmeli.
+
+### 6.3 Port yönlendirme (80 ve 443)
+
+pfSense'te **Firewall → NAT → Port Forward → Add**:
+
+| Alan | 1. kural | 2. kural |
+|---|---|---|
+| Interface | WAN | WAN |
+| Protocol | TCP | TCP |
+| Destination | WAN address | WAN address |
+| Destination port | HTTP (80) | HTTPS (443) |
+| Redirect target IP | 192.168.85.155 | 192.168.85.155 |
+| Redirect target port | HTTP (80) | HTTPS (443) |
+| Filter rule association | Add associated filter rule | Add associated filter rule |
+
+**Save** ve **Apply Changes** deyin. pfSense'in önünde bir modem daha varsa ve pfSense'in WAN adresi yerel bir adresse (`192.168.x.x`), aynı yönlendirmeyi o modemde pfSense'in WAN adresine doğru da yapın.
+
+**Kontrol:** Telefonda Wi-Fi'yi kapatıp mobil veriyle `http://panel.ituctf.com.tr` adresini açın. "Zaman aşımı" vermemeli.
+
+### 6.4 Sunucuda alan adını tanımlayın
 
 ```bash
 cd /opt/sinav-sistemi
@@ -188,72 +228,55 @@ sudo ufw allow 80,443/tcp
 sudo bash kur.sh
 ```
 
-`grep` satırı `SITE_ADRESI=panel.ituctf.com.tr` yazmalı. `ufw` kurulu değilse o satır hata verir; atlayabilirsiniz.
-
-### 6.4 Kontrol
+`grep` satırı `SITE_ADRESI=panel.ituctf.com.tr` göstermeli. Hiçbir şey göstermezse satırı ekleyip `kur.sh`'yi tekrar çalıştırın:
 
 ```bash
-cd /opt/sinav-sistemi
-sudo docker compose logs caddy | grep -i -E "certificate|error"
-```
-
-`certificate obtained successfully` görünüyorsa tamamdır. Tarayıcıda **https://panel.ituctf.com.tr** açılmalı. Öğrenciler, eğitmenler ve yönetici aynı adresi kullanır; `http` ile girenler otomatik olarak `https`'e yönlenir.
-
-### 6.5 Sertifika alınamazsa
-
-| Kayıtlarda görünen | Neden | Ne yapmalı |
-|---|---|---|
-| `no such host`, `NXDOMAIN`, DNS hatası | A kaydı yok ya da henüz yayılmadı | Kaydı kontrol edin; birkaç dakika–saat bekleyip `sudo bash kur.sh` |
-| `timeout`, `connection refused` | 80/443 yönlendirmesi eksik | Telefonun mobil verisiyle `http://panel.ituctf.com.tr` açmayı deneyin; açılmıyorsa yönlendirmeyi kontrol edin |
-| `too many failed authorizations`, `rateLimited` | Çok sayıda başarısız deneme | Sorunu düzeltin, 1 saat bekleyip `sudo bash kur.sh` |
-
-Kayıtları canlı izlemek için:
-
-```bash
-cd /opt/sinav-sistemi && sudo docker compose logs -f caddy
-```
-
-### 6.6 Kurum içinden açılmıyorsa
-
-Dışarıdan açılıp kurum ağından açılmıyorsa modem, kendi genel IP'sine içeriden gelen isteği yönlendiremiyordur. pfSense'te **Services → DNS Resolver → Host Overrides** bölümüne ekleyin:
-
-| Host | Domain | IP |
-|---|---|---|
-| `panel` | `ituctf.com.tr` | `192.168.85.155` |
-
-Kaydedip **Apply Changes** deyin. Kurum içindeki bilgisayarlar artık adresi doğrudan sunucuya çözer.
-
-### 6.7 Alan adını kaldırıp IP ile (http) çalışmaya dönmek
-
-```bash
-cd /opt/sinav-sistemi
-sudo sed -i 's/^SITE_ADRESI=.*/SITE_ADRESI=:80/' .env
+echo 'SITE_ADRESI=panel.ituctf.com.tr' | sudo tee -a .env
 sudo bash kur.sh
 ```
 
-### 6.8 Alan adını girdikten sonra IP ile açılmıyor
+`ufw` kurulu değilse o satır hata verir; atlayabilirsiniz. `kur.sh` sonunda iki adresi de yazar.
 
-Bu beklenen bir durum: alan adı tanımlanınca sistem yalnızca `panel.ituctf.com.tr` adına yanıt verir, `http://192.168.85.155` artık açılmaz. Önce sertifikanın alınıp alınmadığına bakın:
+**Kontrol:** `http://192.168.85.155` kurum içinden açılmaya devam etmeli.
+
+### 6.5 Sertifikayı kontrol edin
+
+Bir dakika bekleyip:
 
 ```bash
 cd /opt/sinav-sistemi
 sudo docker compose logs caddy | grep -i -E "certificate|error" | tail -20
 ```
 
-**A) `certificate obtained successfully` görünüyorsa** sistem çalışıyor; kurum içinden alan adı sunucuya ulaşamıyor.
+`certificate obtained successfully` görünüyorsa tamamdır: **https://panel.ituctf.com.tr** açılır, adres çubuğunda kilit simgesi görünür.
 
-- Kalıcı çözüm: pfSense'te Host Override ekleyin (6.6).
-- Hemen denemek için kendi Windows bilgisayarınızda **Not Defteri'ni yönetici olarak** açın, `C:\Windows\System32\drivers\etc\hosts` dosyasının sonuna şu satırı ekleyip kaydedin:
+Hata görünüyorsa:
 
-  ```
-  192.168.85.155 panel.ituctf.com.tr
-  ```
+| Kayıtlarda görünen | Neden | Ne yapmalı |
+|---|---|---|
+| `no such host`, `NXDOMAIN`, `DNS problem` | A kaydı yok ya da yayılmadı | 6.2'yi kontrol edin; bekleyip `sudo bash kur.sh` |
+| `timeout`, `connection refused`, `Fetching http://...` | 80/443 yönlendirmesi eksik | 6.3'ü kontrol edin; mobil veriyle deneyin |
+| `too many failed authorizations`, `rateLimited` | Çok sayıda başarısız deneme | Sorunu düzeltin, 1 saat bekleyip `sudo bash kur.sh` |
 
-  Sonra tarayıcıda `https://panel.ituctf.com.tr` adresini açın. Denemeden sonra bu satırı silebilirsiniz.
+Kayıtları canlı izlemek: `cd /opt/sinav-sistemi && sudo docker compose logs -f caddy` (çıkmak için Ctrl+C).
 
-**B) Hata görünüyorsa** sertifika alınamamış: DNS kaydı (6.1) ya da 80/443 yönlendirmesi (6.2) eksik. Hatanın anlamı için 6.5'teki tabloya bakın.
+### 6.6 Kurum içinden alan adıyla açılması
 
-**Hemen IP ile çalışmaya dönmek** (veriler etkilenmez, bir dakika içinde `http://192.168.85.155` yeniden açılır):
+Alan adı dışarıdan açılıp kurum içinden açılmıyorsa, pfSense'te **Services → DNS Resolver → Host Overrides → Add**:
+
+| Host | Domain | IP Address |
+|---|---|---|
+| `panel` | `ituctf.com.tr` | `192.168.85.155` |
+
+**Save** ve **Apply Changes**. Hemen denemek için kendi Windows bilgisayarınızda **Not Defteri'ni yönetici olarak** açıp `C:\Windows\System32\drivers\etc\hosts` dosyasının sonuna şu satırı da ekleyebilirsiniz:
+
+```
+192.168.85.155 panel.ituctf.com.tr
+```
+
+Bu arada kurum içinden `http://192.168.85.155` ile girmeye devam edebilirsiniz.
+
+### 6.7 Alan adını kaldırmak (yalnızca IP ile çalışmak)
 
 ```bash
 cd /opt/sinav-sistemi
@@ -261,7 +284,9 @@ sudo sed -i 's/^SITE_ADRESI=.*/SITE_ADRESI=:80/' .env
 sudo bash kur.sh
 ```
 
-DNS ve port yönlendirmesi hazır olunca 6.3'teki adımlarla alan adına yeniden geçin.
+### 6.8 Alan adını girdikten sonra IP ile açılmıyorsa
+
+Sistem eski sürümdedir (eski sürümde alan adı tanımlanınca IP ile erişim kapanıyordu). 6.0'daki güncelleme komutunu çalıştırın, sonra `sudo bash kur.sh`. Acil erişim gerekiyorsa önce 6.7 ile IP'ye dönün.
 
 ## 7. Yedekler
 

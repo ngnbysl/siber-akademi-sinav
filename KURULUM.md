@@ -69,7 +69,7 @@ Güvenlik duvarı açıksa portlara izin verin: `sudo ufw allow 80,443/tcp`.
 
 1. Alan adı panelinizde (DNS) bir A kaydı ekleyin: ad `sinav`, değer sunucunun genel (public) IP adresi.
 2. Sunucuda `sudo nano /opt/sinav-sistemi/.env` dosyasını açın. `SITE_ADRESI=:80` satırını `SITE_ADRESI=sinav.alanadiniz.com` yapın.
-3. `sudo ./kur.sh` komutunu çalıştırın. HTTPS sertifikası kendiliğinden alınır.
+3. `sudo bash kur.sh` komutunu çalıştırın. HTTPS sertifikası kendiliğinden alınır. Sistem kurum içinden IP adresiyle (`http://IP`) açılmaya da devam eder.
 
 Bunun için sunucunun 80 ve 443 portlarının internetten erişilebilir olması gerekir; yerel ağdaki bir sunucuda modem/güvenlik duvarında yönlendirme gerekebilir.
 

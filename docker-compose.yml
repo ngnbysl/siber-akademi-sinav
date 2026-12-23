@@ -13,7 +13,8 @@ services:
     ports:
       - "127.0.0.1:3000:3000"
 
-  # HTTPS sertifikasını kendisi alan web sunucusu (alan adı yoksa IP adresiyle http çalışır).
+  # Web sunucusu. Alan adı varsa: alan adıyla HTTPS (otomatik sertifika) + IP ile HTTP.
+  # Alan adı yoksa: IP ile HTTP. Ayar dosyası (caddy/Caddyfile) kur.sh tarafından üretilir.
   caddy:
     image: caddy:2-alpine
     container_name: sinav-caddy
@@ -24,7 +25,7 @@ services:
       - "80:80"
       - "443:443"
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - ./caddy/data:/data
       - ./caddy/config:/config
     depends_on:

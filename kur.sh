@@ -22,8 +22,31 @@ if ss -ltn 2>/dev/null | grep -qE ':(80|443)\s' && ! docker ps --format '{{.Name
   PROFILE=""
 fi
 
+# Web sunucusu (Caddy) ayarı .env'deki SITE_ADRESI'ne göre oluşturulur.
+SITE=$(grep -E '^SITE_ADRESI=' .env | tail -1 | cut -d= -f2- | tr -d ' "'"'"'\r')
+[ -n "$SITE" ] || SITE=":80"
+{
+  echo "# Bu dosya kur.sh tarafından .env'deki SITE_ADRESI'ne göre oluşturulur; elle düzenlemeyin."
+  echo "(uygulama) {"
+  echo "	encode gzip"
+  echo "	request_body {"
+  echo "		max_size 32MB"
+  echo "	}"
+  echo "	reverse_proxy sinav:3000"
+  echo "}"
+  if [ "$SITE" = ":80" ] || [ "$SITE" = "http://" ]; then
+    echo ":80 {"; echo "	import uygulama"; echo "}"
+  else
+    echo "# Alan adı: HTTPS (Let's Encrypt sertifikası otomatik)"
+    echo "$SITE {"; echo "	import uygulama"; echo "}"
+    echo "# IP adresiyle ya da başka adla gelenler: HTTP (kurum içi erişim)"
+    echo "http:// {"; echo "	import uygulama"; echo "}"
+  fi
+} > caddy/Caddyfile
+
 echo ">> Sistem derleniyor ve başlatılıyor..."
 docker compose $PROFILE up -d --build
+[ -n "$PROFILE" ] && docker compose $PROFILE restart caddy >/dev/null 2>&1 || true
 
 echo ">> Sistemin hazır olması bekleniyor..."
 for i in $(seq 1 60); do
@@ -32,12 +55,15 @@ for i in $(seq 1 60); do
 done
 curl -fsS http://127.0.0.1:3000/saglik >/dev/null && echo ">> Sistem çalışıyor." || { echo "!! Sistem yanıt vermiyor. Kayıtlar: docker compose logs sinav"; exit 1; }
 
-SITE=$(grep -E '^SITE_ADRESI=' .env | cut -d= -f2- | tr -d ' "')
 IP=$(hostname -I 2>/dev/null | awk '{print $1}')
 echo
 if [ -z "$PROFILE" ]; then echo "   Adres: web sunucunuzda yönlendirmeyi yaptıktan sonra kendi alan adınız"
-elif [ "$SITE" = ":80" ] || [ -z "$SITE" ]; then echo "   Adres: http://$IP"
-else echo "   Adres: https://$SITE"; fi
+elif [ "$SITE" = ":80" ] || [ "$SITE" = "http://" ]; then echo "   Adres: http://$IP"
+else
+  echo "   Adres (internetten, HTTPS): https://$SITE"
+  echo "   Adres (kurum içinden, IP):  http://$IP"
+  echo "   Sertifika durumu: sudo docker compose logs caddy | grep -i -E 'certificate|error'"
+fi
 if [ -f data/ILK-YONETICI-KODU.txt ]; then
   echo; cat data/ILK-YONETICI-KODU.txt
 fi
