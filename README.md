@@ -372,36 +372,33 @@ sudo systemctl isolate graphical.target         # şimdi grafik arayüze geç
 sudo systemctl isolate multi-user.target        # şimdi konsola dön
 ```
 
-## 12. Sıfırlama: notları ya da her şeyi silmek
+## 12. Sıfırlama: bütün verileri silmek
 
-Sıfırlamadan hemen önce veritabanının tam yedeği otomatik alınır (`data/backups/sifirlama-oncesi-TARIH.db`). Komutlar yalnızca **yönetici** koduyla çalışır ve sonuna `--onay EVET` yazılmadan hiçbir şey silmez. Gerçek bir sınav sürerken çalıştırmayın.
+### 12.1 Yönetici dışında her şeyi silmek (tek satır)
 
-Önce sistemi güncelleyin (sıfırlama özelliği bu sürümle geldi):
+Sunucuda çalıştırın. Sistemin hangi sürümü kurulu olursa olsun çalışır, güncelleme gerektirmez:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/ngnbysl/siber-akademi-sinav/main/kurulum.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/ngnbysl/siber-akademi-sinav/main/sifirla.sh | sudo bash -s -- --onay EVET
 ```
 
-### 12.1 Yalnızca notları silmek
+- **Silinir:** öğrenciler, eğitmenler, bütün sorular, sınavlar, bütün notlar (sonuçlar, cevaplar, oturumlar; listede olmayan öğrencilerinkiler dahil), sonradan eklenen modüller, yüklenen dosyalar.
+- **Kalır:** yönetici kayıtları (aynı yönetici koduyla girersiniz) ve boş M01–M06 modülleri.
+- **Önce yedek alınır:** `data/backups/sifirlama-oncesi-TARIH.db`
+- Sistem yaklaşık yarım dakika durur ve kendiliğinden yeniden başlar. Sonunda `Tamamlandı.` yazar. Panel açıksa sayfayı yenileyin (F5).
+- `--onay EVET` yazılmazsa hiçbir şey silinmez, yalnızca uyarı gösterilir.
+- Gerçek bir sınav sürerken çalıştırmayın.
 
-Bütün sonuçlar, cevaplar ve oturumlar silinir; listede olmayan öğrencilerin notları da gider. **Öğrenciler, eğitmenler, sorular ve sınavlar kalır.** Örneğin yeni döneme başlarken kullanılır.
+Sistem `/opt/sinav-sistemi` dışında bir klasördeyse sonuna `--dizin /klasor/yolu` ekleyin.
+
+### 12.2 Yalnızca notları silmek
+
+Bütün sonuçlar, cevaplar ve oturumlar silinir; **öğrenciler, eğitmenler, sorular ve sınavlar kalır** (ör. yeni döneme başlarken). Bu seçenek için sistemin güncel olması gerekir (2. bölüm):
 
 ```bash
 cd /opt/sinav-sistemi
 sudo docker compose exec sinav node tools/sifirla.js --admin YONETICIKODU --notlar --onay EVET
 ```
-
-### 12.2 Her şeyi silmek (ilk kurulum hâli)
-
-Silinir: öğrenciler, eğitmenler, bütün sorular, sınavlar, notlar (sonuç, cevap, oturum), eklenen modüller ve yüklenen dosyalar.
-Kalır: **yönetici kayıtları** (bildiğiniz yönetici koduyla girmeye devam edersiniz) ve **boş M01–M06 modülleri**.
-
-```bash
-cd /opt/sinav-sistemi
-sudo docker compose exec sinav node tools/sifirla.js --admin YONETICIKODU --hepsi --onay EVET
-```
-
-Çıktıda neyin silindiği ve yedeğin adı yazar. Panel açıksa sayfayı yenileyin (F5).
 
 ### 12.3 Sıfırlamayı geri almak
 
@@ -425,6 +422,7 @@ Yüklenen dosyalar (`data/uploads/`) yedeğe dahil değildir; "her şeyi silmek"
 - `kurulum.sh` – GitHub'dan indirip kurar / günceller
 - `kur.sh` – sistemi kurar ya da yeniden başlatır
 - `tasi-paketle.sh` – verilerle birlikte taşıma arşivi hazırlar
-- `app/tools/sifirla.js` – notları ya da her şeyi siler (önce yedek alır)
+- `sifirla.sh` – yönetici dışında bütün verileri siler (önce yedek alır)
+- `app/tools/sifirla.js` – yalnızca notları siler
 - `app/` – sunucu (Node.js, SQLite), ekranlar ve araçlar (`tools/`)
 - `data/` – veritabanı, yüklenen dosyalar, yedekler (sunucuda oluşur, depoda yer almaz)
