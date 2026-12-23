@@ -100,7 +100,7 @@ sudo docker compose exec sinav node tools/loadtest.js --url http://localhost:300
 
 | Görülen | Anlamı | Ne yapmalı |
 |---|---|---|
-| `git log` hata veriyor ya da `00be01e` | Sunucu eski sürümde | Aşağıdaki güncelleme komutunu çalıştırın |
+| `git log` hata veriyor | Sunucu GitHub'a bağlı değil (eski kurulum) | Aşağıdaki güncelleme komutunu çalıştırın |
 | `grep yuktesti` boş çıkıyor | Kod indirilmiş ama çalışan sistem eski; güncelleme yarıda kalmış | Güncelleme komutunu yeniden çalıştırıp hata verip vermediğine bakın |
 | Silme komutu silmek yerine yeni bir test başlatıyor (`Hazırlık: ... 200 öğrenci oluşturuluyor`) | Çalışan sistem eski sürüm; eski sürüm `--temizle` seçeneğini tanımaz ve **yeni deneme verisi ekler** | Hemen Ctrl+C ile durdurun, güncelleyin, sonra silme komutunu tekrar çalıştırın |
 | `Bu giriş kodu bulunamadı` / `Bu işlem için yönetici kodu gerekir` | Kod yanlış ya da yönetici kodu değil | `--admin` sonrasına yönetici kodunu yazın |
