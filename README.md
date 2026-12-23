@@ -231,6 +231,38 @@ sudo sed -i 's/^SITE_ADRESI=.*/SITE_ADRESI=:80/' .env
 sudo bash kur.sh
 ```
 
+### 6.8 Alan adını girdikten sonra IP ile açılmıyor
+
+Bu beklenen bir durum: alan adı tanımlanınca sistem yalnızca `panel.ituctf.com.tr` adına yanıt verir, `http://192.168.85.155` artık açılmaz. Önce sertifikanın alınıp alınmadığına bakın:
+
+```bash
+cd /opt/sinav-sistemi
+sudo docker compose logs caddy | grep -i -E "certificate|error" | tail -20
+```
+
+**A) `certificate obtained successfully` görünüyorsa** sistem çalışıyor; kurum içinden alan adı sunucuya ulaşamıyor.
+
+- Kalıcı çözüm: pfSense'te Host Override ekleyin (6.6).
+- Hemen denemek için kendi Windows bilgisayarınızda **Not Defteri'ni yönetici olarak** açın, `C:\Windows\System32\drivers\etc\hosts` dosyasının sonuna şu satırı ekleyip kaydedin:
+
+  ```
+  192.168.85.155 panel.ituctf.com.tr
+  ```
+
+  Sonra tarayıcıda `https://panel.ituctf.com.tr` adresini açın. Denemeden sonra bu satırı silebilirsiniz.
+
+**B) Hata görünüyorsa** sertifika alınamamış: DNS kaydı (6.1) ya da 80/443 yönlendirmesi (6.2) eksik. Hatanın anlamı için 6.5'teki tabloya bakın.
+
+**Hemen IP ile çalışmaya dönmek** (veriler etkilenmez, bir dakika içinde `http://192.168.85.155` yeniden açılır):
+
+```bash
+cd /opt/sinav-sistemi
+sudo sed -i 's/^SITE_ADRESI=.*/SITE_ADRESI=:80/' .env
+sudo bash kur.sh
+```
+
+DNS ve port yönlendirmesi hazır olunca 6.3'teki adımlarla alan adına yeniden geçin.
+
 ## 7. Yedekler
 
 Sistem her gün kendiliğinden yedek alır (son 14 gün): `/opt/sinav-sistemi/data/backups/`
