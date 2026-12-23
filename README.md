@@ -35,7 +35,7 @@ curl -fsSL https://raw.githubusercontent.com/ngnbysl/siber-akademi-sinav/main/ku
 ya da
 
 ```bash
-cd /opt/sinav-sistemi && sudo git pull && sudo bash kur.sh
+cd /opt/sinav-sistemi && sudo git fetch origin main && sudo git reset --hard origin/main && sudo bash kur.sh
 ```
 
 Veritabanı (`data/`), sertifikalar (`caddy/`) ve ayarlar (`.env`) güncellemede silinmez, değişmez. Sınav sırasında güncelleme yapmayın.

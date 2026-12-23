@@ -25,7 +25,7 @@ curl -fsSL https://raw.githubusercontent.com/ngnbysl/siber-akademi-sinav/main/ku
 
 Gerekirse git'i ve Docker'ı kurar, sistemi `/opt/sinav-sistemi` klasörüne indirir ve başlatır. Bu yol kullanılırsa aşağıdaki 1. ve 2. adımlara gerek kalmaz.
 
-**Güncelleme:** Aynı satırı yeniden çalıştırın ya da `cd /opt/sinav-sistemi && sudo git pull && sudo bash kur.sh`. Veritabanı (`data/`), sertifikalar (`caddy/`) ve ayarlar (`.env`) depoda yer almaz; güncellemede silinmez, değişmez.
+**Güncelleme:** Aynı satırı yeniden çalıştırın ya da `cd /opt/sinav-sistemi && sudo git fetch origin main && sudo git reset --hard origin/main && sudo bash kur.sh`. Veritabanı (`data/`), sertifikalar (`caddy/`) ve ayarlar (`.env`) depoda yer almaz; güncellemede silinmez, değişmez.
 
 Sistem daha önce zip/tar.gz ile `/opt/sinav-sistemi` klasörüne kurulduysa aynı satır o kurulumu verileri koruyarak GitHub'a bağlar.
 

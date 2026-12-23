@@ -11,7 +11,8 @@ if ! command -v git >/dev/null 2>&1; then
 fi
 if [ -d "$DIR/.git" ]; then
   echo ">> Mevcut kurulum güncelleniyor: $DIR"
-  git -C "$DIR" pull --ff-only
+  git -C "$DIR" fetch -q origin main
+  git -C "$DIR" reset -q --hard origin/main
 elif [ -d "$DIR" ] && [ -n "$(ls -A "$DIR" 2>/dev/null)" ]; then
   echo ">> $DIR dolu ama GitHub'a bağlı değil. Veriler korunarak bağlanıyor..."
   git -C "$DIR" init -q
