@@ -18,7 +18,7 @@ chmod +x kur.sh tasi-paketle.sh docker-entrypoint.sh 2>/dev/null || true
 PROFILE="--profile caddy"
 if ss -ltn 2>/dev/null | grep -qE ':(80|443)\s' && ! docker ps --format '{{.Names}}' | grep -q '^sinav-caddy$'; then
   echo ">> 80/443 portlarını başka bir web sunucusu kullanıyor. Yalnızca uygulama başlatılıyor (127.0.0.1:3000)."
-  echo "   Mevcut web sunucunuzdan yönlendirme için KURULUM.md 'Yol B' bölümüne bakın."
+  echo "   Mevcut web sunucunuzdan 127.0.0.1:3000 adresine yönlendirme yapın (README, Klasör yapısı)."
   PROFILE=""
 fi
 
