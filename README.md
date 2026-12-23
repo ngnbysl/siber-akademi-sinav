@@ -115,6 +115,38 @@ curl -fsSL https://raw.githubusercontent.com/ngnbysl/siber-akademi-sinav/main/ku
 
 Güncellemenin tamamlandığını görmek için sonunda `Sistem çalışıyor.` yazmalı; ardından `sudo docker compose exec sinav ls /app | grep yuktesti` komutu `yuktesti.js` göstermeli.
 
+### 5.3 Deneme verilerini elle silmek (her sürümde çalışır)
+
+5.1'deki komut işe yaramazsa (ör. sistem güncellenemediyse) deneme öğrencilerini, sınavı ve modülü panelin kendi silme işlemleriyle silin. İlk satırdaki `YONETICIKODU` yerine kendi yönetici kodunuzu yazıp bloğu olduğu gibi yapıştırın:
+
+```bash
+KOD=YONETICIKODU
+api(){ curl -s -X POST "http://localhost:3000/api/$1" -H 'Content-Type: application/json' -d "$2"; }
+M="M99 Yük Testi"
+
+# 1) Deneme öğrencileri (YUK-001 ... YUK-1000)
+n=0; for i in $(seq 1 1000); do c=$(printf 'YUK-%03d' $i); api aApiDeleteStudent "[\"$KOD\",\"$c\"]" | grep -q '"ok":true' && n=$((n+1)); done; echo "Silinen deneme öğrencisi: $n"
+
+# 2) Deneme sınavı
+api tApiDeleteExam "[\"$KOD\",\"$M\",\"YUK-TESTI\"]"; echo
+
+# 3) Modüldeki bütün sorular
+for id in $(api tApiQuestions "[\"$KOD\",\"$M\"]" | python3 -c "import json,sys; d=json.load(sys.stdin); print(' '.join(q['id'] for q in (d.get('r') or [])))"); do
+  api tApiDeleteQuestion "[\"$KOD\",\"$M\",\"$id\"]" >/dev/null
+done
+
+# 4) Modülün kendisi
+api aApiDeleteModule "[\"$KOD\",\"$M\"]"; echo
+```
+
+Sonra paneli **F5** ile yenileyin.
+
+- `Silinen deneme öğrencisi: 0` yazarsa ya kod yanlış ya da duran öğrencilerin kodları `YUK-` ile başlamıyor.
+- Son satır `{"ok":true,...}` yazarsa modül silinmiştir. `Bu modülde ... soru var` ya da `Bu modüle bağlı sınav var` yazarsa bloğu bir kez daha çalıştırın.
+- Bu yöntem yalnızca kodu bire bir tutan öğrencileri siler; gerçek öğrencilere dokunmaz.
+- Testin **sonuç ve cevap kayıtları** bu yöntemle silinmez; Genel Bakış'ta "(listede yok)" diye görünebilirler. Bunlar için sistemi güncelleyip 5.1'deki `--temizle` komutunu bir kez çalıştırın.
+- Sistemle gelen M01–M06 gibi gerçek modüller bu bloktan etkilenmez. Onları silmek için panelde **Modüller** sekmesindeki **Sil** düğmesini kullanın (yalnızca içinde soru ve sınav olmayan modül silinir).
+
 ## 6. HTTPS (Let's Encrypt) – panel.ituctf.com.tr
 
 Sistemin adresi: **https://panel.ituctf.com.tr**. Sertifikayı Caddy, Let's Encrypt'ten kendisi alır ve süresi dolmadan kendisi yeniler.
