@@ -372,6 +372,52 @@ sudo systemctl isolate graphical.target         # şimdi grafik arayüze geç
 sudo systemctl isolate multi-user.target        # şimdi konsola dön
 ```
 
+## 12. Sıfırlama: notları ya da her şeyi silmek
+
+Sıfırlamadan hemen önce veritabanının tam yedeği otomatik alınır (`data/backups/sifirlama-oncesi-TARIH.db`). Komutlar yalnızca **yönetici** koduyla çalışır ve sonuna `--onay EVET` yazılmadan hiçbir şey silmez. Gerçek bir sınav sürerken çalıştırmayın.
+
+Önce sistemi güncelleyin (sıfırlama özelliği bu sürümle geldi):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ngnbysl/siber-akademi-sinav/main/kurulum.sh | sudo bash
+```
+
+### 12.1 Yalnızca notları silmek
+
+Bütün sonuçlar, cevaplar ve oturumlar silinir; listede olmayan öğrencilerin notları da gider. **Öğrenciler, eğitmenler, sorular ve sınavlar kalır.** Örneğin yeni döneme başlarken kullanılır.
+
+```bash
+cd /opt/sinav-sistemi
+sudo docker compose exec sinav node tools/sifirla.js --admin YONETICIKODU --notlar --onay EVET
+```
+
+### 12.2 Her şeyi silmek (ilk kurulum hâli)
+
+Silinir: öğrenciler, eğitmenler, bütün sorular, sınavlar, notlar (sonuç, cevap, oturum), eklenen modüller ve yüklenen dosyalar.
+Kalır: **yönetici kayıtları** (bildiğiniz yönetici koduyla girmeye devam edersiniz) ve **boş M01–M06 modülleri**.
+
+```bash
+cd /opt/sinav-sistemi
+sudo docker compose exec sinav node tools/sifirla.js --admin YONETICIKODU --hepsi --onay EVET
+```
+
+Çıktıda neyin silindiği ve yedeğin adı yazar. Panel açıksa sayfayı yenileyin (F5).
+
+### 12.3 Sıfırlamayı geri almak
+
+Sıfırlamadan önce alınan yedeğe dönün (dosya adını `ls` çıktısındaki adla değiştirin):
+
+```bash
+cd /opt/sinav-sistemi
+sudo ls data/backups/ | grep sifirlama
+sudo docker compose stop sinav
+sudo rm -f data/sinav.db-wal data/sinav.db-shm
+sudo cp data/backups/sifirlama-oncesi-2026-12-23_09-00-00.db data/sinav.db
+sudo docker compose start sinav
+```
+
+Yüklenen dosyalar (`data/uploads/`) yedeğe dahil değildir; "her şeyi silmek" bunları geri getirilemez biçimde siler.
+
 ---
 
 ## Klasör yapısı
@@ -379,5 +425,6 @@ sudo systemctl isolate multi-user.target        # şimdi konsola dön
 - `kurulum.sh` – GitHub'dan indirip kurar / günceller
 - `kur.sh` – sistemi kurar ya da yeniden başlatır
 - `tasi-paketle.sh` – verilerle birlikte taşıma arşivi hazırlar
+- `app/tools/sifirla.js` – notları ya da her şeyi siler (önce yedek alır)
 - `app/` – sunucu (Node.js, SQLite), ekranlar ve araçlar (`tools/`)
 - `data/` – veritabanı, yüklenen dosyalar, yedekler (sunucuda oluşur, depoda yer almaz)

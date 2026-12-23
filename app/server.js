@@ -12,6 +12,7 @@ const { Book } = require('./store');
 const { createRuntime } = require('./gas');
 const { ensureInitialData } = require('./init');
 const { cleanupLoadTest } = require('./yuktesti');
+const { resetData } = require('./sifirla');
 
 const PORT = Number(process.env.PORT || 3000);
 const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(__dirname, '..', 'data'));
@@ -105,6 +106,17 @@ async function handleApi(req, res, name) {
     if (!Array.isArray(args)) throw new Error('Geçersiz istek.');
   } catch (e) { return sendJson(res, e.status || 400, { ok: false, error: e.message || 'Geçersiz istek.' }); }
   currentBase = baseFromRequest(req);
+  if (name === 'sistemiSifirla') {
+    // Notları ya da bütün verileri siler (önce yedek alır); yalnızca yönetici kodu ile.
+    try {
+      if (!rt.ctx.findTeacher_(args[0]).admin) throw new Error('Bu işlem için yönetici kodu gerekir.');
+      const ts = formatDate(new Date(), TZ, "yyyy-MM-dd'_'HH-mm-ss");
+      return sendJson(res, 200, { ok: true, r: resetData(book, String(args[1] || ''), DATA_DIR, ts) });
+    } catch (e) {
+      if (/bulunamadı/.test(e.message)) noteFail(ip);
+      return sendJson(res, 200, { ok: false, error: e.message });
+    }
+  }
   if (name === 'yukTestiTemizle') {
     // Yük testi verilerini siler; yalnızca yönetici kodu ile.
     try {
