@@ -658,7 +658,8 @@ function aApiOverview(code) {
     const tab = String(r[3]).trim(), id = String(r[4]).trim();
     if (!id) return;
     const k = tab + '|' + id;
-    const s = stats[k] || (stats[k] = { tab: tab, id: id, text: qtext[k] || '(silinmiş soru)', n: 0, right: 0 });
+    if (!qtext[k]) return;   // silinmiş soruların eski cevapları istatistikte gösterilmez
+    const s = stats[k] || (stats[k] = { tab: tab, id: id, text: qtext[k], n: 0, right: 0 });
     s.n++; s.right += Number(r[7]) === 1 ? 1 : 0;
   });
   return {
@@ -1049,7 +1050,8 @@ function tApiResults(code, tab) {
   const stats = {};
   rows_(TAB.ANSWERS).filter(r => String(r[3]).trim() === tab).forEach(r => {
     const id = String(r[4]).trim();
-    const s = stats[id] || (stats[id] = { id: id, text: qtext[id] || '(silinmiş soru)', n: 0, right: 0 });
+    if (!qtext[id]) return;   // silinmiş soruların eski cevapları istatistikte gösterilmez
+    const s = stats[id] || (stats[id] = { id: id, text: qtext[id], n: 0, right: 0 });
     s.n++; s.right += Number(r[7]) === 1 ? 1 : 0;
   });
   const qstats = Object.keys(stats).map(k => stats[k]).sort((a, b) => a.right / a.n - b.right / b.n);
@@ -1084,6 +1086,10 @@ function questionTabs_() {
 
 function nextQuestionId_(tab, ids) {
   let prefix = '', max = 0;
+  // Silinmiş soruların kimlikleri, eski cevaplar yeni soruya karışmasın diye yeniden verilmez.
+  try {
+    rows_(TAB.ANSWERS).forEach(r => { if (String(r[3]).trim() === tab) ids = ids.concat([String(r[4]).trim()]); });
+  } catch (e) {}
   ids.forEach(id => {
     const m = id.match(/^(.*?)(\d+)$/);
     if (m && Number(m[2]) >= max) { max = Number(m[2]); prefix = m[1]; }

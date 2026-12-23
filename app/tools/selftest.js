@@ -86,5 +86,21 @@ assert.throws(() => C('generateCodes_'), /Bilinmeyen/);
 assert.throws(() => C('menuGenerateCodes'), /Bilinmeyen/);
 assert.throws(() => C('finalize_'), /Bilinmeyen/);
 
+// Silinen soru: istatistikte görünmez, kimliği yeniden verilmez
+{
+  const T2 = 'M02 Ağ Güvenliği';
+  const before = C('tApiQuestions', admin, T2).map(q => q.id);
+  const answered = C('tApiResults', admin, T2).questions.map(q => q.id);
+  assert.ok(answered.length > 0);
+  answered.forEach(id => C('tApiDeleteQuestion', admin, T2, id));
+  const left = C('tApiQuestions', admin, T2).map(q => q.id);
+  left.forEach(id => C('tApiDeleteQuestion', admin, T2, id));
+  assert.deepStrictEqual(C('tApiResults', admin, T2).questions, []);
+  assert.ok(C('aApiOverview', admin).questions.every(q => q.text !== '(silinmiş soru)' && q.tab !== T2));
+  const nid = C('tApiSaveQuestion', admin, T2, { isNew: true, type: 'Kısa cevap', text: 'Yeni', correct: '1', points: 5, active: true }).id;
+  assert.ok(answered.indexOf(nid) < 0, 'cevaplanmış silinen kimlik yeniden verildi: ' + nid);
+  assert.deepStrictEqual(C('tApiResults', admin, T2).questions, []);
+}
+
 b.close(); fs.rmSync(dir, { recursive: true, force: true });
 console.log('Sunucu testleri geçti.');
