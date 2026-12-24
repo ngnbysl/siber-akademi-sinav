@@ -59,7 +59,7 @@ function sendFile(res, file, extra) {
 }
 // Alan adı tanımlıysa (SITE_ADRESI=panel.ornek.com) yüklenen dosya bağlantıları her zaman https://alan-adı ile üretilir;
 // böylece IP ile yüklenen bir dosya internetten bağlanan öğrencilerde de açılır.
-const SITE = String(process.env.SITE_ADRESI || '').trim();
+const SITE = String(process.env.TUNNEL_TOKEN ? (process.env.TUNNEL_ADRES || '') : (process.env.SITE_ADRESI || '')).trim();
 const SITE_BASE = SITE && !SITE.startsWith(':') && !/^https?:\/\/$/.test(SITE) ? 'https://' + SITE.replace(/^https?:\/\//, '').replace(/\/+$/, '') : '';
 function baseFromRequest(req) {
   if (process.env.BASE_URL) return process.env.BASE_URL.replace(/\/+$/, '');

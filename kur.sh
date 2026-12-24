@@ -44,8 +44,22 @@ SITE=$(grep -E '^SITE_ADRESI=' .env | tail -1 | cut -d= -f2- | tr -d ' "'"'"'\r'
   fi
 } > caddy/Caddyfile
 
+# Cloudflare Tunnel (.env içinde TUNNEL_TOKEN doluysa)
+TOKEN=$(grep -E '^TUNNEL_TOKEN=' .env | tail -1 | cut -d= -f2- | tr -d ' "'"'"'\r')
+TUNNEL=""
+if [ -n "$TOKEN" ]; then
+  TUNNEL="--profile tunnel"
+  if [ "$SITE" != ":80" ] && [ "$SITE" != "http://" ]; then
+    echo "!! TUNNEL_TOKEN tanımlıyken SITE_ADRESI=:80 olmalı (HTTPS'i Cloudflare verir). .env dosyasını düzeltin."
+    exit 1
+  fi
+else
+  docker compose --profile tunnel stop tunnel >/dev/null 2>&1 || true
+  docker compose --profile tunnel rm -f tunnel >/dev/null 2>&1 || true
+fi
+
 echo ">> Sistem derleniyor ve başlatılıyor..."
-docker compose $PROFILE up -d --build
+docker compose $PROFILE $TUNNEL up -d --build
 [ -n "$PROFILE" ] && docker compose $PROFILE restart caddy >/dev/null 2>&1 || true
 
 echo ">> Sistemin hazır olması bekleniyor..."
@@ -58,6 +72,11 @@ curl -fsS http://127.0.0.1:3000/saglik >/dev/null && echo ">> Sistem çalışıy
 IP=$(hostname -I 2>/dev/null | awk '{print $1}')
 echo
 if [ -z "$PROFILE" ]; then echo "   Adres: web sunucunuzda yönlendirmeyi yaptıktan sonra kendi alan adınız"
+elif [ -n "$TUNNEL" ]; then
+  TADR=$(grep -E '^TUNNEL_ADRES=' .env | tail -1 | cut -d= -f2- | tr -d ' "'"'"'\r')
+  echo "   Adres (internetten ve kurum içinden, HTTPS): https://${TADR:-ALAN-ADINIZ}"
+  echo "   Adres (kurum içinden, IP):                   http://$IP"
+  echo "   Tünel durumu: sudo docker compose --profile tunnel logs --tail 20 tunnel"
 elif [ "$SITE" = ":80" ] || [ "$SITE" = "http://" ]; then echo "   Adres: http://$IP"
 else
   echo "   Adres (internetten, HTTPS): https://$SITE"

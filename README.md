@@ -2,7 +2,7 @@
 
 Kendi sunucunuzda çalışan çevrim içi sınav sistemi. Öğrenciler, eğitmenler ve yöneticiler aynı adresten, kendi giriş kodlarıyla girer.
 
-- **Adres:** `https://panel.ituctf.com.tr` (alan adı tanımlıysa) ve kurum içinden `http://SUNUCU_IP`
+- **Adres:** `https://panel.ituctf.com.tr` (alan adı tanımlıysa) ve kurum içinden `http://192.168.1.113`
 - **Kurulum klasörü:** `/opt/sinav-sistemi`
 - Aşağıdaki komutların hepsi **Ubuntu sunucuda**, SSH ile bağlıyken çalıştırılır. `YONETICIKODU` yerine kendi yönetici kodunuzu yazın.
 
@@ -36,7 +36,7 @@ Kendi sunucunuzda çalışan çevrim içi sınav sistemi. Öğrenciler, eğitmen
 
 ### Sistem
 - Tek giriş ekranı: kod öğrenciyse sınav listesi, eğitmen ya da yöneticiyse yönetim paneli açılır.
-- Alan adıyla **HTTPS** (Let's Encrypt sertifikası otomatik alınır ve yenilenir); kurum içinden IP ile de erişilir.
+- Alan adıyla **HTTPS**: port açmadan Cloudflare Tunnel ile ya da port açarak Let's Encrypt ile (sertifika otomatik alınır ve yenilenir); kurum içinden IP ile de erişilir.
 - 200 öğrencinin aynı anda sınava girmesi için tasarlandı; testte 1000 sanal öğrenci hatasız tamamladı.
 - Her gün **otomatik yedek** (son 14 gün).
 - Tek satırla **kurulum ve güncelleme**; verilerle birlikte **başka sunucuya taşıma**; **yük testi**; **sıfırlama**.
@@ -88,134 +88,158 @@ cd /opt/sinav-sistemi
 sudo docker compose ps                                   # durum ("healthy" olmalı)
 sudo docker compose logs -f sinav                        # kayıtları izle (çıkmak için Ctrl+C)
 sudo bash kur.sh                                         # yeniden başlat
-sudo docker compose --profile caddy stop                 # durdur
+sudo docker compose --profile caddy --profile tunnel stop   # durdur
 sudo docker compose exec sinav node tools/selftest.js    # otomatik testler
 ```
 
-## 5. HTTPS (Let's Encrypt) – panel.ituctf.com.tr
+## 5. HTTPS: panel.ituctf.com.tr
 
-Alan adı tanımlandığında sistem iki adresten açılır:
+### 5.0 Bu kurulumun değerleri
 
-| Adres | Kimler için | Bağlantı |
-|---|---|---|
-| `https://panel.ituctf.com.tr` | internetten ve kurum içinden | şifreli (HTTPS), sertifika otomatik |
-| `http://SUNUCU_IP` | yalnızca kurum içinden | şifresiz (HTTP) |
-
-Let's Encrypt yerel adreslere (`192.168.x.x`) sertifika vermez; bu yüzden IP ile erişim `http` olarak kalır. Adımları sırayla yapın, her adımın sonunda bir kontrol var.
-
-### 5.1 Genel IP adresi
-
-```bash
-curl -s https://ifconfig.me; echo
-```
-
-Çıkan adres kurumun internete çıktığı **genel IP**'dir. `192.168.` ile başlıyorsa genel IP değildir; ağ yöneticinize sorun.
-
-### 5.2 DNS kaydı
-
-Alan adını aldığınız firmanın panelinde **DNS yönetimi**'ne kayıt ekleyin:
-
-| Tür | Ad / Host | Değer |
-|---|---|---|
-| **A** | **panel** | 5.1'deki genel IP |
-
-Cloudflare kullanıyorsanız turuncu bulutu kapatın (**DNS only**).
-
-**Kontrol** (Windows komut isteminde; birkaç dakika–bir saat sürebilir): `nslookup panel.ituctf.com.tr 8.8.8.8` genel IP'yi göstermeli.
-
-### 5.3 Port yönlendirme
-
-pfSense'te **Firewall → NAT → Port Forward → Add**, iki kural:
-
-| Alan | 1. kural | 2. kural |
-|---|---|---|
-| Interface | WAN | WAN |
-| Protocol | TCP | TCP |
-| Destination | WAN address | WAN address |
-| Destination port | HTTP (80) | HTTPS (443) |
-| Redirect target IP | sunucunun yerel IP'si | sunucunun yerel IP'si |
-| Redirect target port | HTTP (80) | HTTPS (443) |
-| Filter rule association | Add associated filter rule | Add associated filter rule |
-
-**Save** ve **Apply Changes**. pfSense'in önünde bir modem daha varsa aynı yönlendirmeyi o modemde pfSense'in WAN adresine doğru da yapın.
-
-**Kontrol:** Telefonda Wi-Fi'yi kapatıp mobil veriyle `http://panel.ituctf.com.tr` adresini açın; "zaman aşımı" vermemeli.
-
-### 5.4 Alan adını sisteme tanımlama
-
-```bash
-cd /opt/sinav-sistemi
-sudo sed -i 's/^SITE_ADRESI=.*/SITE_ADRESI=panel.ituctf.com.tr/' .env
-grep SITE_ADRESI .env
-sudo ufw allow 80,443/tcp
-sudo bash kur.sh
-```
-
-`grep` satırı `SITE_ADRESI=panel.ituctf.com.tr` göstermeli. `ufw` kurulu değilse o satır hata verir; atlayabilirsiniz. `kur.sh` sonunda iki adresi de yazar.
-
-### 5.5 Sertifika kontrolü
-
-Bir dakika bekleyip:
-
-```bash
-cd /opt/sinav-sistemi
-sudo docker compose logs caddy | grep -i -E "certificate|error" | tail -20
-```
-
-`certificate obtained successfully` görünüyorsa tamamdır. Hata varsa:
-
-| Kayıtlarda görünen | Neden | Ne yapmalı |
-|---|---|---|
-| `no such host`, `NXDOMAIN`, `DNS problem` | A kaydı yok ya da yayılmadı | 5.2'yi kontrol edin; bekleyip `sudo bash kur.sh` |
-| `timeout`, `connection refused` | 80/443 yönlendirmesi eksik | 5.3'ü kontrol edin; mobil veriyle deneyin |
-| `too many failed authorizations`, `rateLimited` | Çok sayıda başarısız deneme | Sorunu düzeltin, 1 saat bekleyip `sudo bash kur.sh` |
-
-### 5.6 Kurum içinden alan adıyla açılması
-
-Alan adı dışarıdan açılıp kurum içinden açılmıyorsa pfSense'te **Services → DNS Resolver → Host Overrides → Add**: Host `panel`, Domain `ituctf.com.tr`, IP sunucunun yerel IP'si. **Save** ve **Apply Changes**. Bu arada kurum içinden IP ile girmeye devam edebilirsiniz.
-
-### 5.7 Tarayıcı `ERR_SSL_PROTOCOL_ERROR` veriyorsa
-
-Bu hata, tarayıcının `https` ile bağlandığı ama sunucunun o adres için geçerli bir sertifika sunamadığı anlamına gelir. Sırayla kontrol edin:
-
-**1. Hangi adresi açtınız?**
-
-| Açılan adres | Durum | Çözüm |
-|---|---|---|
-| `https://SUNUCU_IP` (ör. `https://192.168.85.155`) | IP ile `https` çalışmaz; Let's Encrypt yerel IP'lere sertifika vermez | IP ile girerken `http://SUNUCU_IP` yazın. Tarayıcı kendiliğinden `https`'e çeviriyorsa adresi elle `http://` ile yazın |
-| `https://panel.ituctf.com.tr` | Aşağıdaki 2. ve 3. adım | |
-
-**2. Sertifika alındı mı?**
-
-```bash
-cd /opt/sinav-sistemi
-grep SITE_ADRESI .env
-sudo docker compose logs caddy | grep -i -E "certificate|error|challenge" | tail -20
-```
-
-| Görülen | Anlamı | Çözüm |
-|---|---|---|
-| `SITE_ADRESI=:80` | Alan adı tanımlanmamış; sistem `https` sunmuyor | 5.4'teki adımı yapın |
-| `certificate obtained successfully` yok, hata satırları var | Sertifika alınamamış; Caddy'nin elinde sertifika olmadığı için tarayıcı bu hatayı verir | Hata satırına göre 5.5'teki tabloya bakın; genelde DNS kaydı (5.2) ya da 80/443 yönlendirmesi (5.3) eksiktir |
-| `certificate obtained successfully` var | Sertifika hazır; sorun yönlendirmede | 3. adıma geçin |
-
-**3. 443 portu doğru yere mi gidiyor?**
-
-pfSense'in kendi yönetim ekranı da varsayılan olarak 443 portunu kullanır. İstek sınav sunucusu yerine pfSense'e giderse bu hata görülebilir.
-
-| Kontrol | Doğrusu |
+| | Değer |
 |---|---|
-| pfSense **Firewall → NAT → Port Forward**, 443 kuralı | Redirect target IP: sınav sunucusunun yerel IP'si, Redirect target port: 443 |
-| Telefonda mobil veriyle `https://panel.ituctf.com.tr` | Açılmalı. Dışarıdan açılıp kurum içinden açılmıyorsa Host Override eksiktir (5.6) |
-| pfSense **System → Advanced → Admin Access**, TCP port | pfSense yönetim ekranının portu 443'ten farklı olsun (ör. 8443) ki dışarıdan gelen 443 isteğiyle çakışmasın |
+| Alan adı | `panel.ituctf.com.tr` |
+| DNS | Cloudflare (`ituctf.com.tr`) |
+| Genel (dış) IP | `160.75.158.65`, İTÜ ağına ait (ITU-NET, 160.75.0.0/16) |
+| Sınav sunucusunun iç IP'si | `192.168.1.113` |
 
-Sertifikayı pfSense'te, Cloudflare'de ya da başka bir yerde **elle tanımlamanız gerekmez**; Caddy kendisi alır ve yeniler. Cloudflare kullanıyorsanız kayıt **DNS only** (gri bulut) olmalı.
+Genel IP İTÜ ağında olduğu için dışarıdan gelen 80/443 bağlantıları büyük olasılıkla üniversitenin güvenlik duvarında durur. Bu durumda Let's Encrypt sunucuya ulaşamaz, sertifika alınamaz ve tarayıcı `ERR_SSL_PROTOCOL_ERROR` verir. İki çözüm var:
 
-### 5.8 Alan adını kaldırmak
+| | Yol A: Cloudflare Tunnel (önerilen) | Yol B: Port açtırma + Let's Encrypt |
+|---|---|---|
+| Port açmak | **Gerekmez** | İTÜ'de ve pfSense'te 80/443 açılmalı |
+| Sertifika | Cloudflare verir | Let's Encrypt (Caddy otomatik alır) |
+| İTÜ BİDB'den izin | Gerekmez (yalnızca dışarıya çıkış) | Gelen 80/443 için gerekir |
+| Kurum içinden erişim | Aynı adresle, ek ayar yok | Host Override gerekir |
+
+İki yolda da kurum içinden `http://192.168.1.113` ile erişim devam eder.
+
+### 5.1 Yol A: Cloudflare Tunnel (port açmadan)
+
+Sunucu Cloudflare'e kendisi bağlanır; dışarıdan gelen istekler bu bağlantı üzerinden sunucuya ulaşır.
+
+**1. Eski DNS kaydını silin.** Cloudflare panelinde `ituctf.com.tr` → **DNS → Records** → `panel` adlı **A** kaydını silin (tünel kendi kaydını oluşturacak).
+
+**2. Tüneli oluşturun.** Cloudflare panelinde **Networking → Tunnels → Create Tunnel** (eski arayüzde: Zero Trust → Networks → Tunnels → Create a tunnel → Cloudflared).
+- Ad: `sinav`
+- Kurulum ekranında gösterilen komuttaki `--token` sonrasındaki uzun değeri kopyalayın. Bu **tünel token'ı**dır; kimseyle paylaşmayın.
+
+**3. Yayın kuralı ekleyin.** Tünelin **Routes** sekmesinde **Add route → Published application**:
+
+| Alan | Değer |
+|---|---|
+| Subdomain | `panel` |
+| Domain | `ituctf.com.tr` |
+| Service URL | `http://sinav:3000` |
+
+**Add route** deyin. Cloudflare `panel.ituctf.com.tr` için DNS kaydını kendisi oluşturur.
+
+**4. Sunucuda tüneli tanımlayın** (`BURAYA_TOKEN` yerine kopyaladığınız token'ı yazın):
 
 ```bash
 cd /opt/sinav-sistemi
 sudo sed -i 's/^SITE_ADRESI=.*/SITE_ADRESI=:80/' .env
+sudo sed -i '/^TUNNEL_TOKEN=/d;/^TUNNEL_ADRES=/d' .env
+echo 'TUNNEL_TOKEN=BURAYA_TOKEN' | sudo tee -a .env > /dev/null
+echo 'TUNNEL_ADRES=panel.ituctf.com.tr' | sudo tee -a .env > /dev/null
+sudo bash kur.sh
+```
+
+**5. Kontrol edin:**
+
+```bash
+cd /opt/sinav-sistemi
+sudo docker compose --profile tunnel logs --tail 20 tunnel
+```
+
+`Registered tunnel connection` satırları görünmeli. Ardından telefondan (mobil veriyle) ve kurum içinden `https://panel.ituctf.com.tr` açılmalı. Cloudflare panelinde tünelin durumu **Healthy** olmalı.
+
+**Dikkat:**
+- pfSense'te `panel.ituctf.com.tr` için daha önce **Host Override** eklediyseniz silin; yoksa kurum içinden açılmaz.
+- Tünel dışarıya **7844** portundan (TCP/UDP) bağlanır. Kayıtlarda bağlantı hatası görürseniz İTÜ BİDB'den sunucunun Cloudflare'e 7844 portundan çıkışına izin istenmeli.
+- Tüneli kapatmak için `.env` içindeki `TUNNEL_TOKEN=` satırını boşaltıp `sudo bash kur.sh` çalıştırın.
+
+### 5.2 Yol B: Port açtırma ve pfSense kuralları
+
+Bu yolda Let's Encrypt, sertifika vermeden önce sunucuya internetten 80/443 portundan ulaşmalıdır.
+
+**1. pfSense WAN adresini kontrol edin:** **Status → Interfaces → WAN**, IPv4 Address.
+- `160.75.158.65` ise pfSense doğrudan İTÜ ağına bağlı; 2. adımdaki kurallar pfSense'te yapılır, İTÜ'den yalnızca bu IP'ye gelen 80/443 için izin istenir.
+- Yerel bir adres (`10.x`, `172.16–31.x`, `192.168.x`) ise pfSense'in önünde İTÜ'ye ait başka bir cihaz var. İTÜ BİDB'den 160.75.158.65'e gelen TCP 80/443'ün pfSense'in WAN adresine yönlendirilmesini isteyin.
+
+**2. Port yönlendirme (NAT):** **Firewall → NAT → Port Forward → Add** (aşağı oklu düğme), iki kural:
+
+| Alan | 1. kural | 2. kural |
+|---|---|---|
+| Interface | WAN | WAN |
+| Address Family | IPv4 | IPv4 |
+| Protocol | TCP | TCP |
+| Source | Any | Any |
+| Destination | WAN address | WAN address |
+| Destination port range | HTTP (80) | HTTPS (443) |
+| Redirect target IP | `192.168.1.113` | `192.168.1.113` |
+| Redirect target port | HTTP (80) | HTTPS (443) |
+| Description | `Sinav HTTP` | `Sinav HTTPS` |
+| Filter rule association | Add associated filter rule | Add associated filter rule |
+
+**Save** ve **Apply Changes**. **Firewall → Rules → WAN** altında bu iki kural için otomatik izin kuralı oluştuğunu görün.
+
+**3. pfSense'in kendi yönetim ekranını 80/443'ten çekin:** **System → Advanced → Admin Access**:
+- **TCP port:** `8443` (bundan sonra pfSense'e `https://PFSENSE_IP:8443` ile girersiniz)
+- **WebGUI redirect:** "Disable webConfigurator redirect rule" kutusunu işaretleyin
+
+**Save**. Böylece 80/443 sınav sunucusuyla çakışmaz.
+
+**4. Kurum içinden alan adıyla erişim:** **Services → DNS Resolver → Host Overrides → Add**:
+
+| Host | Domain | IP Address |
+|---|---|---|
+| `panel` | `ituctf.com.tr` | `192.168.1.113` |
+
+**Save** ve **Apply Changes**.
+
+**5. Sunucuda alan adını tanımlayın:**
+
+```bash
+cd /opt/sinav-sistemi
+sudo sed -i 's/^SITE_ADRESI=.*/SITE_ADRESI=panel.ituctf.com.tr/' .env
+sudo sed -i 's/^TUNNEL_TOKEN=.*/TUNNEL_TOKEN=/' .env
+sudo ufw allow 80,443/tcp
+sudo bash kur.sh
+```
+
+`ufw` kurulu değilse o satır hata verir; atlayabilirsiniz. Cloudflare'de `panel` kaydı **A, 160.75.158.65, DNS only (gri bulut)** olmalı.
+
+**6. Kontrol edin:**
+
+```bash
+cd /opt/sinav-sistemi
+sudo docker compose logs caddy | grep -i -E "certificate|error|challenge" | tail -20
+```
+
+| Kayıtlarda görünen | Neden | Ne yapmalı |
+|---|---|---|
+| `certificate obtained successfully` | Tamam | `https://panel.ituctf.com.tr` açılmalı |
+| `timeout`, `connection refused`, `Timeout during connect` | Dışarıdan 80/443 sunucuya ulaşmıyor | 1–3. adımlar; İTÜ'den izin alındı mı? Telefonun mobil verisiyle `http://panel.ituctf.com.tr` deneyin |
+| `no such host`, `NXDOMAIN`, `DNS problem` | DNS kaydı yanlış | Cloudflare'de A kaydı 160.75.158.65 ve DNS only olmalı |
+| `too many failed authorizations`, `rateLimited` | Çok sayıda başarısız deneme | Sorunu düzeltin, 1 saat bekleyip `sudo bash kur.sh` |
+
+### 5.3 Tarayıcı `ERR_SSL_PROTOCOL_ERROR` veriyorsa
+
+| Durum | Neden | Çözüm |
+|---|---|---|
+| `https://192.168.1.113` açtınız | IP ile `https` çalışmaz | `http://192.168.1.113` yazın |
+| `https://panel.ituctf.com.tr`, Yol B, 5.2/6'da sertifika yok | Sertifika alınamamış (dışarıdan ulaşılamıyor) | 5.2'yi tamamlayın ya da Yol A'ya geçin |
+| Kurum içinden açılmıyor, mobil veriyle açılıyor | Kurum içinden istek pfSense'e gidiyor | Yol B: Host Override (5.2/4) ve pfSense yönetim portu (5.2/3). Yol A: Host Override'ı silin |
+
+Sertifikayı pfSense'te ya da Cloudflare'de **elle tanımlamanız gerekmez**.
+
+### 5.4 Alan adından vazgeçip yalnızca IP ile çalışmak
+
+```bash
+cd /opt/sinav-sistemi
+sudo sed -i 's/^SITE_ADRESI=.*/SITE_ADRESI=:80/' .env
+sudo sed -i 's/^TUNNEL_TOKEN=.*/TUNNEL_TOKEN=/' .env
 sudo bash kur.sh
 ```
 
@@ -306,7 +330,7 @@ sudo mkdir -p /opt && sudo tar xzf ~/sinav-tasima-*.tar.gz -C /opt
 cd /opt/sinav-sistemi && sudo bash kur.sh
 ```
 
-Sonra eski sunucudaki sistemi kapatın (`cd /opt/sinav-sistemi && sudo docker compose --profile caddy down`); iki kopya aynı anda kullanılırsa veriler ayrışır. Alan adı kullanıyorsanız DNS kaydını yeni sunucunun genel IP'sine çevirin.
+Sonra eski sunucudaki sistemi kapatın (`cd /opt/sinav-sistemi && sudo docker compose --profile caddy --profile tunnel down`); iki kopya aynı anda kullanılırsa veriler ayrışır. Alan adı kullanıyorsanız DNS kaydını yeni sunucunun genel IP'sine çevirin.
 
 **Boş, yeni bir kurulum:** yeni sunucuda yalnızca 1. bölümdeki komutu çalıştırın.
 
@@ -315,8 +339,8 @@ Sonra eski sunucudaki sistemi kapatın (`cd /opt/sinav-sistemi && sudo docker co
 | Durum | Ne yapmalı |
 |---|---|
 | Adres açılmıyor | `cd /opt/sinav-sistemi && sudo docker compose ps` ile durumu, `sudo docker compose logs --tail 50 sinav` ile kayıtları görün; `sudo bash kur.sh` ile yeniden başlatın |
-| Alan adı tanımlıyken HTTPS açılmıyor | 5.5'teki sertifika kontrolü |
-| Tarayıcı `ERR_SSL_PROTOCOL_ERROR` veriyor | 5.7 |
+| Alan adı tanımlıyken HTTPS açılmıyor | 5. bölüm: Yol A'da 5.1/5, Yol B'de 5.2/6 |
+| Tarayıcı `ERR_SSL_PROTOCOL_ERROR` veriyor | 5.3 |
 | Panelde değişiklik görünmüyor | Sayfayı F5 ile yenileyin |
 | Güncelleme yarıda kaldı | Güncelleme komutunu yeniden çalıştırın; sonunda `Sistem çalışıyor.` yazmalı |
 | Sunucu açılınca sistem gelmiyor | Docker açılışta başlar ve sistem kendiliğinden ayağa kalkar; gelmiyorsa `sudo bash kur.sh` |

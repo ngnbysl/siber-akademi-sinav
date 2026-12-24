@@ -30,3 +30,16 @@ services:
       - ./caddy/config:/config
     depends_on:
       - sinav
+
+  # Cloudflare Tunnel: sunucu Cloudflare'e kendisi bağlanır; port açmaya gerek kalmaz,
+  # HTTPS sertifikasını Cloudflare verir. .env içinde TUNNEL_TOKEN doluysa kur.sh bunu başlatır.
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    container_name: sinav-tunnel
+    profiles: ["tunnel"]
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    depends_on:
+      - sinav
