@@ -232,6 +232,25 @@ sudo docker compose logs caddy | grep -i -E "certificate|error|challenge" | tail
 | `https://panel.ituctf.com.tr`, Yol B, 5.2/6'da sertifika yok | Sertifika alınamamış (dışarıdan ulaşılamıyor) | 5.2'yi tamamlayın ya da Yol A'ya geçin |
 | Kurum içinden açılmıyor, mobil veriyle açılıyor | Kurum içinden istek pfSense'e gidiyor | Yol B: Host Override (5.2/4) ve pfSense yönetim portu (5.2/3). Yol A: Host Override'ı silin |
 
+Sırayla şu üç denemeyi yapın; hangisinin başarısız olduğu sorunun yerini gösterir.
+
+**1. Sunucuda** (Caddy sertifikayı doğru sunuyor mu):
+
+```bash
+curl -sI --resolve panel.ituctf.com.tr:443:127.0.0.1 https://panel.ituctf.com.tr | head -1
+sudo docker compose -f /opt/sinav-sistemi/docker-compose.yml logs caddy | grep -i "certificate obtained"
+```
+
+`HTTP/2 200` geliyorsa sunucu tarafı tamamdır.
+
+**2. Dışarıdan:** telefonda Wi-Fi'yi kapatıp mobil veriyle `https://panel.ituctf.com.tr` açın. Açılıyorsa İTÜ ve port yönlendirme doğru çalışıyordur.
+
+**3. Kurum içinden:** açılmıyor ama mobil veriyle açılıyorsa bilgisayarınız 160.75.158.65'e gidip pfSense'in kendi 443 sayfasına düşüyordur. pfSense'te Host Override (`panel` / `ituctf.com.tr` → `192.168.1.113`) ekleyin, yönetim portunu 8443'e alın (5.2, adım 3–4), sonra bilgisayarda DNS önbelleğini temizleyin:
+
+```
+ipconfig /flushdns
+```
+
 Sertifikayı pfSense'te ya da Cloudflare'de **elle tanımlamanız gerekmez**.
 
 ### 5.3.1 Kayıtlarda `lookup ... on 127.0.0.11:53: server misbehaving`
