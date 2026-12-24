@@ -234,6 +234,27 @@ sudo docker compose logs caddy | grep -i -E "certificate|error|challenge" | tail
 
 Sertifikayı pfSense'te ya da Cloudflare'de **elle tanımlamanız gerekmez**.
 
+### 5.3.1 Kayıtlarda `lookup ... on 127.0.0.11:53: server misbehaving`
+
+Sertifika alınmış (`certificate obtained successfully`), ancak konteyner dış adları çözemiyor. Bu, sertifikanın **yenilenmesini** engeller (Let's Encrypt sertifikası 90 gün geçerlidir). Sunucudan ve konteynerden deneyin:
+
+```bash
+nslookup acme-v02.api.letsencrypt.org
+sudo docker exec sinav-caddy nslookup acme-v02.api.letsencrypt.org
+ip route | grep default        # ağ geçidi (pfSense) IP'si
+```
+
+Konteynerde çözülmüyorsa Docker'a DNS sunucusu verin (`192.168.1.1` yerine yukarıdaki ağ geçidi IP'sini yazın):
+
+```bash
+echo '{ "dns": ["192.168.1.1", "1.1.1.1"] }' | sudo tee /etc/docker/daemon.json
+sudo systemctl restart docker
+cd /opt/sinav-sistemi && sudo bash kur.sh
+sudo docker exec sinav-caddy nslookup acme-v02.api.letsencrypt.org
+```
+
+Sunucunun kendisinde de çözülmüyorsa sorun Ubuntu'nun DNS ayarındadır (`UBUNTU-NOTLARI.md`, DNS bölümü).
+
 ### 5.4 Alan adından vazgeçip yalnızca IP ile çalışmak
 
 ```bash
@@ -341,6 +362,7 @@ Sonra eski sunucudaki sistemi kapatın (`cd /opt/sinav-sistemi && sudo docker co
 | Adres açılmıyor | `cd /opt/sinav-sistemi && sudo docker compose ps` ile durumu, `sudo docker compose logs --tail 50 sinav` ile kayıtları görün; `sudo bash kur.sh` ile yeniden başlatın |
 | Alan adı tanımlıyken HTTPS açılmıyor | 5. bölüm: Yol A'da 5.1/5, Yol B'de 5.2/6 |
 | Tarayıcı `ERR_SSL_PROTOCOL_ERROR` veriyor | 5.3 |
+| Caddy kayıtlarında `server misbehaving` | 5.3.1 |
 | Panelde değişiklik görünmüyor | Sayfayı F5 ile yenileyin |
 | Güncelleme yarıda kaldı | Güncelleme komutunu yeniden çalıştırın; sonunda `Sistem çalışıyor.` yazmalı |
 | Sunucu açılınca sistem gelmiyor | Docker açılışta başlar ve sistem kendiliğinden ayağa kalkar; gelmiyorsa `sudo bash kur.sh` |
