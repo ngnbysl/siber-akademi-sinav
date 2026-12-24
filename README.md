@@ -174,7 +174,44 @@ sudo docker compose logs caddy | grep -i -E "certificate|error" | tail -20
 
 Alan adı dışarıdan açılıp kurum içinden açılmıyorsa pfSense'te **Services → DNS Resolver → Host Overrides → Add**: Host `panel`, Domain `ituctf.com.tr`, IP sunucunun yerel IP'si. **Save** ve **Apply Changes**. Bu arada kurum içinden IP ile girmeye devam edebilirsiniz.
 
-### 5.7 Alan adını kaldırmak
+### 5.7 Tarayıcı `ERR_SSL_PROTOCOL_ERROR` veriyorsa
+
+Bu hata, tarayıcının `https` ile bağlandığı ama sunucunun o adres için geçerli bir sertifika sunamadığı anlamına gelir. Sırayla kontrol edin:
+
+**1. Hangi adresi açtınız?**
+
+| Açılan adres | Durum | Çözüm |
+|---|---|---|
+| `https://SUNUCU_IP` (ör. `https://192.168.85.155`) | IP ile `https` çalışmaz; Let's Encrypt yerel IP'lere sertifika vermez | IP ile girerken `http://SUNUCU_IP` yazın. Tarayıcı kendiliğinden `https`'e çeviriyorsa adresi elle `http://` ile yazın |
+| `https://panel.ituctf.com.tr` | Aşağıdaki 2. ve 3. adım | |
+
+**2. Sertifika alındı mı?**
+
+```bash
+cd /opt/sinav-sistemi
+grep SITE_ADRESI .env
+sudo docker compose logs caddy | grep -i -E "certificate|error|challenge" | tail -20
+```
+
+| Görülen | Anlamı | Çözüm |
+|---|---|---|
+| `SITE_ADRESI=:80` | Alan adı tanımlanmamış; sistem `https` sunmuyor | 5.4'teki adımı yapın |
+| `certificate obtained successfully` yok, hata satırları var | Sertifika alınamamış; Caddy'nin elinde sertifika olmadığı için tarayıcı bu hatayı verir | Hata satırına göre 5.5'teki tabloya bakın; genelde DNS kaydı (5.2) ya da 80/443 yönlendirmesi (5.3) eksiktir |
+| `certificate obtained successfully` var | Sertifika hazır; sorun yönlendirmede | 3. adıma geçin |
+
+**3. 443 portu doğru yere mi gidiyor?**
+
+pfSense'in kendi yönetim ekranı da varsayılan olarak 443 portunu kullanır. İstek sınav sunucusu yerine pfSense'e giderse bu hata görülebilir.
+
+| Kontrol | Doğrusu |
+|---|---|
+| pfSense **Firewall → NAT → Port Forward**, 443 kuralı | Redirect target IP: sınav sunucusunun yerel IP'si, Redirect target port: 443 |
+| Telefonda mobil veriyle `https://panel.ituctf.com.tr` | Açılmalı. Dışarıdan açılıp kurum içinden açılmıyorsa Host Override eksiktir (5.6) |
+| pfSense **System → Advanced → Admin Access**, TCP port | pfSense yönetim ekranının portu 443'ten farklı olsun (ör. 8443) ki dışarıdan gelen 443 isteğiyle çakışmasın |
+
+Sertifikayı pfSense'te, Cloudflare'de ya da başka bir yerde **elle tanımlamanız gerekmez**; Caddy kendisi alır ve yeniler. Cloudflare kullanıyorsanız kayıt **DNS only** (gri bulut) olmalı.
+
+### 5.8 Alan adını kaldırmak
 
 ```bash
 cd /opt/sinav-sistemi
@@ -279,6 +316,7 @@ Sonra eski sunucudaki sistemi kapatın (`cd /opt/sinav-sistemi && sudo docker co
 |---|---|
 | Adres açılmıyor | `cd /opt/sinav-sistemi && sudo docker compose ps` ile durumu, `sudo docker compose logs --tail 50 sinav` ile kayıtları görün; `sudo bash kur.sh` ile yeniden başlatın |
 | Alan adı tanımlıyken HTTPS açılmıyor | 5.5'teki sertifika kontrolü |
+| Tarayıcı `ERR_SSL_PROTOCOL_ERROR` veriyor | 5.7 |
 | Panelde değişiklik görünmüyor | Sayfayı F5 ile yenileyin |
 | Güncelleme yarıda kaldı | Güncelleme komutunu yeniden çalıştırın; sonunda `Sistem çalışıyor.` yazmalı |
 | Sunucu açılınca sistem gelmiyor | Docker açılışta başlar ve sistem kendiliğinden ayağa kalkar; gelmiyorsa `sudo bash kur.sh` |
