@@ -25,6 +25,7 @@ Kendi sunucunuzda çalışan çevrim içi sınav sistemi. Öğrenciler, eğitmen
 - Çoklu seçimde öğrenci tam puanı ancak doğru şıkların hepsini, yalnızca onları işaretlerse alır. Excel'de doğru cevap `A,C` biçiminde ya da doğru şıkların kendisiyle yazılır. İstenirse öğrenciye kaç şık seçeceği söylenir ve fazlasını seçemez.
 - Bir soruda en fazla 26 şık olabilir. Excel'de 5'ten sonrakiler "Ek şıklar" sütununa yazılır.
 - Şıkların sırası her öğrenci için rastgele belirlenir. Öğrenci sayfayı yenilese de kendi sırası değişmez.
+- **Kalın yazı:** soru metni, talimat, şık, sınav açıklaması ve kurallarda `**iki yıldız arası**` kalın görünür. Panelde metni seçip **K** düğmesine ya da Ctrl+B'ye basılır, Excel'de yıldızlar hücreye yazılır.
 - Her soruya talimat, puan, konu ve ek dosya ekler. Dosya sorusunda kabul edilen türleri belirler.
 - **Teslimler ve puanlama:** kimin hangi soruya dosya yüklediğini görür, dosyaları tek tek ya da ZIP olarak indirir, puan ve not girer. Birebir aynı dosyayı teslim edenler işaretlenir.
 - **Sonuçlar:** diğer sorular otomatik puanlanır. Dosya soruları puanlanana kadar sonuç "puan bekliyor" görünür.

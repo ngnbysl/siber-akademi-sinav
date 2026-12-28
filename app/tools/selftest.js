@@ -239,6 +239,21 @@ const A = 'YONETICI';
   const att = C('tApiUpload', T, 'trafik.pcap', '', Buffer.from('pcap').toString('base64')).url;
   assert.strictEqual(await (await fetch(URL_ + new URL(att).pathname)).text(), 'pcap');
 
+  /* Kalın yazı işaretleri sonuçlara ve karşılaştırmaya karışmaz */
+  {
+    const p = rt.ctx.plain_;
+    assert.deepStrictEqual(['a **b c** d', '**x**', "**ituctf.com.tr**'de", '**a** **b**', '2 ** 3 ** 4', '2**3**2', 'ls /**/a/**', '** x **'].map(p),
+      ['a b c d', 'x', "ituctf.com.tr'de", 'a b', '2 ** 3 ** 4', '2**3**2', 'ls /**/a/**', '** x **']);
+    const X = C('tApiSaveExam', T, { title: 'Kalın', minutes: 30, active: true, rules: '**Kural**' }, true).id;
+    const r = C('tApiImportQuestions', T, X, [{ type: 'Çoklu', text: 'Açık **5** port', options: ['**21**', '22', '80'], correct: '21 | 80', points: 5 }, { type: 'ÇS', text: 't', options: ['**TCP** protokolü', 'ARP'], correct: 'TCP protokolü', points: 5 }]);
+    assert.strictEqual(r.added.length, 2);
+    const k = C('aApiAddStudents', A, [{ name: 'Kalın Aday' }]).added[0].code, s = C('apiStart', k, X, true);
+    assert.strictEqual(s.questions[0].text, 'Açık **5** port');
+    C('apiSubmit', k, X, { [r.added[0]]: 'A,C', [r.added[1]]: 'A' }, false);
+    assert.strictEqual(C('tApiResults', T).results.find(x => x.code === k).score, 10);
+    assert.ok(book.getSheetByName('Cevaplar').data.some(d => d[4] === r.added[0] && d[5] === 'A) 21 | C) 80'));
+  }
+
   /* Sayfalarda aynı kimlik iki kez kullanılmamalı */
   ['index.html', 'panel.html'].forEach(f => {
     const ids = [...fs.readFileSync(path.join(__dirname, '../public', f), 'utf8').matchAll(/ id="([^"]+)"/g)].map(m => m[1]);

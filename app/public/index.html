@@ -266,10 +266,24 @@ const S = { code: '', name: '', exam: null, idx: 0, answers: {}, flags: {}, file
 const $ = id => document.getElementById(id);
 const show = id => { ['login', 'list', 'rules', 'exam', 'done'].forEach(x => $(x).classList.toggle('hidden', x !== id)); document.body.classList.toggle('themed', id !== 'exam'); };
 const busy = on => $('loading').classList.toggle('hidden', !on);
+/* **kalın** yazımı. HTML yorumlanmaz, yalnızca metin düğümü üretilir. Boşluklu (2 ** 3) ya da kelimeye bitişik (2**3**2) yıldızlar olduğu gibi kalır. */
+const BOLD = /(^|[^\p{L}\p{N}_*\/])\*\*([^\s*]|[^\s*][^*\n]*[^\s*])\*\*/gu;
+const plain = v => String(v == null ? '' : v).replace(BOLD, '$1$2');
+function richInto(e, v) {
+  const s = String(v == null ? '' : v); let at = 0;
+  e.textContent = '';
+  for (const m of s.matchAll(BOLD)) {
+    e.appendChild(document.createTextNode(s.slice(at, m.index) + m[1]));
+    e.appendChild(document.createElement('strong')).textContent = m[2];
+    at = m.index + m[0].length;
+  }
+  e.appendChild(document.createTextNode(s.slice(at)));
+}
 function el(tag, attrs, kids) {
   const e = document.createElement(tag);
   Object.keys(attrs || {}).forEach(k => {
     if (k === 'text') e.textContent = attrs[k];
+    else if (k === 'rich') richInto(e, attrs[k]);
     else if (k === 'cls') e.className = attrs[k];
     else if (k.slice(0, 2) === 'on') e.addEventListener(k.slice(2), attrs[k]);
     else e.setAttribute(k, attrs[k]);
@@ -395,7 +409,7 @@ function renderList(data) {
       el('div', {}, [
         el('h2', { text: x.title }),
         el('div', { cls: 'meta', text: x.count + ' soru · ' + x.minutes + ' dakika' }),
-        x.desc ? el('div', { cls: 'desc', text: x.desc }) : null
+        x.desc ? el('div', { cls: 'desc', rich: x.desc }) : null
       ]),
       action
     ]));
@@ -408,7 +422,7 @@ function startExam(x) {
   $('rTitle').textContent = x.title; $('logDays').textContent = S.logDays || 90;
   const f = $('rFacts'); f.innerHTML = '';
   [x.minutes + ' dakika', x.count + ' soru'].forEach(t => f.appendChild(el('li', { text: t })));
-  $('rText').textContent = x.rules || x.desc || '';
+  richInto($('rText'), x.rules || x.desc || '');
   $('rOk').checked = false; $('rStart').disabled = true; $('rErr').textContent = '';
   $('rStart').onclick = () => beginExam(x, true);
   show('rules'); window.scrollTo(0, 0);
@@ -458,8 +472,8 @@ function renderQ() {
     onclick: () => { S.flags[q.key] = !S.flags[q.key]; renderQ(); } });
   card.appendChild(el('div', { cls: 'qhead' }, [
     el('div', { cls: 'qno', text: 'Soru ' + (S.idx + 1) + ' / ' + S.exam.questions.length }), flag]));
-  card.appendChild(el('p', { cls: 'qtext', text: q.text }));
-  if (q.instructions) card.appendChild(el('div', { cls: 'instr' }, [el('b', { text: 'Talimatlar' }), el('div', { text: q.instructions })]));
+  card.appendChild(el('p', { cls: 'qtext', rich: q.text }));
+  if (q.instructions) card.appendChild(el('div', { cls: 'instr' }, [el('b', { text: 'Talimatlar' }), el('div', { rich: q.instructions })]));
   if (q.attachment) card.appendChild(el('a', { cls: 'attach', href: q.attachment, target: '_blank', rel: 'noopener', text: '📎 Ek dosyayı aç' }));
 
   const cur = S.answers[q.key];
@@ -471,7 +485,7 @@ function renderQ() {
       : 'Birden fazla doğru cevap olabilir. Doğru bulduğunuz bütün şıkları işaretleyin. Eksik ya da fazla işaretlenen soru puan almaz.' }));
     const opts = q.type === 'Doğru/Yanlış' ? [{ k: 'D', t: 'Doğru' }, { k: 'Y', t: 'Yanlış' }] : q.options;
     const labels = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', full = multi && q.pick > 0 && picked.length >= q.pick;
-    const list = el('div', { cls: opts.length > 6 && opts.every(o => o.t.length <= 30) ? 'opts cols' : 'opts' }); card.appendChild(list);
+    const list = el('div', { cls: opts.length > 6 && opts.every(o => plain(o.t).length <= 30) ? 'opts cols' : 'opts' }); card.appendChild(list);
     opts.forEach((o, i) => {
       const id = 'o_' + i;
       const input = el('input', { type: multi ? 'checkbox' : 'radio', name: 'opt', id: id, value: o.k });
@@ -483,7 +497,7 @@ function renderQ() {
       });
       const kids = [input];
       if (q.type !== 'Doğru/Yanlış') kids.push(el('span', { cls: 'lt', text: labels[i] + ')' }));
-      kids.push(el('span', { text: o.t }));
+      kids.push(el('span', { rich: o.t }));
       list.appendChild(el('label', { cls: 'opt' + (on ? ' sel' : full ? ' off' : ''), for: id }, kids));
     });
     if (cur) card.appendChild(el('button', { cls: 'ghost hint', text: 'Seçimi temizle', onclick: () => { setAnswer(q.key, ''); renderQ(); } }));

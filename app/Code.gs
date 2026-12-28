@@ -339,6 +339,9 @@ function normalize_(v) {
     .replace(/^[.,;:]+|[.,;:]+$/g, '');
 }
 
+/** **kalın** işaretlerini kaldırır; sonuç, kayıt ve karşılaştırmalarda düz metin kullanılır. */
+function plain_(v) { return String(v == null ? '' : v).replace(/(^|[^\p{L}\p{N}_*\/])\*\*([^\s*]|[^\s*][^*\n]*[^\s*])\*\*/gu, '$1$2'); }
+
 function letterOf_(v) {
   const m = String(v == null ? '' : v).trim().toUpperCase().match(/^([A-Z])(?![A-Z0-9ÇĞİÖŞÜ])/);
   return m ? m[1] : '';
@@ -357,8 +360,8 @@ function lettersOf_(v) {
 function multiCorrect_(correct, options) {
   let ls = lettersOf_(correct);
   if (!ls.length) {
-    const find = sep => String(correct).split(sep).map(normalize_).filter(Boolean)
-      .map(p => LETTERS[(options || []).findIndex(o => o && normalize_(o) === p)]);
+    const find = sep => String(correct).split(sep).map(x => normalize_(plain_(x))).filter(Boolean)
+      .map(p => LETTERS[(options || []).findIndex(o => o && normalize_(plain_(o)) === p)]);
     const hit = [/[|\n]/, /[|\n;,]/].map(find).filter(a => a.length && a.every(Boolean))[0];
     if (hit) ls = LETTERS.filter(l => hit.indexOf(l) >= 0);
   }
@@ -545,11 +548,11 @@ function displayAnswer_(q, a) {
   if (a == null || String(a).trim() === '') return '';
   if (q.type === TYPE.MC) {
     const l = letterOf_(a);
-    return l ? l + ') ' + (q.options[l] || '') : String(a);
+    return l ? l + ') ' + plain_(q.options[l]) : String(a);
   }
   if (q.type === TYPE.MULTI) {
     const ls = lettersOf_(a);
-    return ls.length ? ls.map(l => l + ') ' + (q.options[l] || '')).join(' | ') : String(a);
+    return ls.length ? ls.map(l => l + ') ' + plain_(q.options[l])).join(' | ') : String(a);
   }
   if (q.type === TYPE.TF) return tfOf_(a) === 'D' ? 'Doğru' : tfOf_(a) === 'Y' ? 'Yanlış' : String(a);
   return String(a);
@@ -867,7 +870,7 @@ function resultRow_(r) {
 /** Otomatik puanlanan soruların başarı oranları. exams: {sınavKodu: ...} ya da null (tümü). */
 function questionStats_(exams) {
   const text = {}, stats = {};
-  readQuestions_().forEach(q => { if (q.type !== TYPE.FILE) text[q.id] = q.text; });
+  readQuestions_().forEach(q => { if (q.type !== TYPE.FILE) text[q.id] = plain_(q.text); });
   rows_(TAB.ANSWERS).forEach(r => {
     const id = String(r[4]).trim();
     if (!text[id] || (exams && !exams[String(r[1]).trim()])) return;   // silinmiş soruların eski cevapları gösterilmez
@@ -1022,7 +1025,7 @@ function tApiImportQuestions(code, examId, rows) {
       if (!id) id = nextQuestionId_(Object.keys(used));
       let correct = String(q.correct == null ? '' : q.correct).trim();
       if (type === TYPE.MC && correct.length > 1 && !/^[A-Za-z]\W*$/.test(correct)) {
-        const k = (q.options || []).findIndex(o => o && normalize_(o) === normalize_(correct));
+        const k = (q.options || []).findIndex(o => o && normalize_(plain_(o)) === normalize_(plain_(correct)));
         if (k >= 0) correct = LETTERS[k];
       }
       if (type === TYPE.MULTI) {
@@ -1222,7 +1225,7 @@ function tApiSubmissions(code, examId) {
       if (!q || q.type !== TYPE.FILE) return;
       const f = last[c + '|' + p.id], g = grades[c + '|' + p.id];
       out.push({ code: c, name: names[c] ? names[c].name : (f ? f.student : c), no: names[c] ? Number(names[c].e) || 0 : (f ? f.no : 0),
-        qid: p.id, qno: p.n || (order[p.id] ? order[p.id].no : 0), max: maxes[c + '|' + p.id] || q.points, text: q.text, open: open,
+        qid: p.id, qno: p.n || (order[p.id] ? order[p.id].no : 0), max: maxes[c + '|' + p.id] || q.points, text: plain_(q.text), open: open,
         file: f ? Object.assign(publicFile_(f), { id: f.id, sha: f.sha,
           same: bySha[f.sha].filter(x => x.code !== c).map(x => x.student).filter((x, i, a) => a.indexOf(x) === i) }) : null,
         points: g ? g.points : null, note: g ? g.note : '', by: g ? g.by : '' });
