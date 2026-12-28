@@ -1,11 +1,10 @@
 /**
  * Siber Güvenlik Akademisi - Sınav Sistemi
- * Soru bankası ve sonuçlar: Google Sheets
- * Öğrenci arayüzü: Index.html (web uygulaması)
+ * Sınav mantığı. gas.js bu dosyayı Node.js içinde çalıştırır; tablolar SQLite'ta saklanır (store.js).
+ * Sorular tek bir havuzdadır ("Sorular"); her sınav, kendi soru listesini sırasıyla tutar.
  */
 
-// Soru bankası dosyasının kimliği. Script bu dosyanın içinden açıldıysa boş bırakılabilir.
-const SHEET_ID = '1F8946jacIDSZN4MAybA1vXSBbnB9U8n3ugm4SOaOULU';
+const SHEET_ID = 'yerel';
 
 const TAB = {
   EXAMS: 'Sınavlar',
@@ -13,69 +12,23 @@ const TAB = {
   RESULTS: 'Sonuçlar',
   ANSWERS: 'Cevaplar',
   SESSIONS: 'Oturumlar',
-  TEACHERS: 'Eğitmenler'
+  TEACHERS: 'Eğitmenler',
+  QUESTIONS: 'Sorular',
+  FILES: 'Teslimler',
+  GRADES: 'Değerlendirme'
 };
 const Q_HEADER = 'Soru ID';
 const ATTACH_FOLDER = 'Sınav Ekleri';
 const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
 
-const TYPE = { MC: 'Çoktan seçmeli', TF: 'Doğru/Yanlış', SHORT: 'Kısa cevap' };
+const TYPE = { MC: 'Çoktan seçmeli', TF: 'Doğru/Yanlış', SHORT: 'Kısa cevap', FILE: 'Dosya yükleme' };
 const LETTERS = ['A', 'B', 'C', 'D', 'E'];
 const GRACE_MS = 60 * 1000;      // Ağ gecikmesi için süre bitiminden sonra tanınan pay
 const MAX_ANSWER_LEN = 500;
-
-/* ------------------------------------------------------------------ */
-/* Web uygulaması ve menü                                              */
-/* ------------------------------------------------------------------ */
-
-function doGet(e) {
-  const p = e && e.parameter && e.parameter.p;
-  const panel = p === 'panel' || p === 'hoca';
-  return HtmlService.createHtmlOutputFromFile(panel ? 'Panel' : 'Index')
-    .setTitle(panel ? 'Siber Güvenlik Akademisi - Yönetim Paneli' : 'Siber Güvenlik Akademisi - Sınav')
-    .addMetaTag('viewport', 'width=device-width, initial-scale=1')
-    // Google Sites gibi başka bir sayfanın içine yerleştirilebilmesi için
-    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
-}
-
-function onOpen() {
-  SpreadsheetApp.getUi()
-    .createMenu('Sınav Sistemi')
-    .addItem('Soru sekmelerini kontrol et', 'menuValidate')
-    .addItem('Boş öğrenci kodlarını üret', 'menuGenerateCodes')
-    .addItem('Boş eğitmen kodlarını üret', 'menuGenerateTeacherCodes')
-    .addItem('Sınav sitesinin ve yönetim panelinin adresini göster', 'menuShowUrl')
-    .addToUi();
-}
-
-function menuShowUrl() {
-  const ui = SpreadsheetApp.getUi();
-  const url = ScriptApp.getService().getUrl();
-  ui.alert(url
-    ? 'Öğrencilerle paylaşacağınız adres:\n' + url + '\n\nYönetim paneli (yönetici ve eğitmenler):\n' + url + '?p=panel'
-    : 'Web uygulaması henüz dağıtılmamış. Dağıt > Yeni dağıtım > Web uygulaması adımlarını izleyin.');
-}
-
-// Menü fonksiyonları önce getUi() çağırır: web sayfasından tetiklenirlerse hiçbir şey yapmadan hata verirler.
-function menuGenerateTeacherCodes() {
-  const ui = SpreadsheetApp.getUi();
-  const n = generateCodes_(TAB.TEACHERS, 8);
-  ui.alert(n ? n + ' eğitmene yeni kod verildi.' : 'Kodu boş olan eğitmen bulunamadı.');
-}
-
-function menuGenerateCodes() {
-  const ui = SpreadsheetApp.getUi();
-  const n = generateCodes_();
-  ui.alert(n ? n + ' öğrenciye yeni kod verildi.' : 'Kodu boş olan öğrenci bulunamadı.');
-}
-
-function menuValidate() {
-  const ui = SpreadsheetApp.getUi();
-  const problems = validateAll_();
-  ui.alert(problems.length
-    ? 'Düzeltilmesi gerekenler:\n\n' + problems.slice(0, 40).join('\n') + (problems.length > 40 ? '\n…' : '')
-    : 'Sorun bulunamadı. Tüm sınavlar ve soru sekmeleri kullanıma hazır.');
-}
+const UPLOAD_EXTRA_MS = 5 * 60 * 1000;   // Süre bitmeden başlayan yüklemenin tamamlanması için tanınan pay
+const MAX_VERSIONS = 30;                 // Bir öğrencinin aynı soruya en çok kaç kez dosya yükleyebileceği
+const FILE_MARK = '(dosya)';
+const DEFAULT_TYPES = 'pdf, docx, xlsx, pptx, txt, log, png, jpg, jpeg, zip, pcap, pcapng';
 
 /* ------------------------------------------------------------------ */
 /* Öğrenci arayüzünün çağırdığı fonksiyonlar                           */
@@ -96,10 +49,7 @@ function apiLogin(code) {
   const list = exams.map(e => {
     let s = findSession_(student.code, e.id);
     if (s && s.status === 'Devam' && now.getTime() > s.deadline.getTime() + GRACE_MS) {
-      withLock_(() => {
-        s = findSession_(student.code, e.id);
-        if (s && s.status === 'Devam') finalize_(s, student, e, s.saved, 'Süre doldu');
-      });
+      finalize_(s, student, e, s.saved, 'Süre doldu');
       s = findSession_(student.code, e.id);
     }
     let status = 'acik', info = '';
@@ -108,14 +58,15 @@ function apiLogin(code) {
     else if (e.open && now < e.open) { status = 'kapali'; info = 'Açılış: ' + fmtDate_(e.open); }
     else if (e.close && now > e.close) { status = 'kapali'; info = 'Sınav kapandı'; }
     return {
-      id: e.id, title: e.title, minutes: e.minutes, desc: e.desc,
-      count: e.count || countActive_(e.tab), status: status, info: info
+      id: e.id, title: e.title, minutes: e.minutes, desc: e.desc, rules: e.rules,
+      count: examCount_(e), status: status, info: info
     };
   });
   return { code: student.code, name: student.name, exams: list };
 }
 
-function apiStart(code, examId) {
+/** accepted: öğrenci sınav kurallarını okuyup kabul etti mi (yalnızca ilk başlatmada aranır). */
+function apiStart(code, examId, accepted) {
   const student = findStudent_(code);
   const exam = findExam_(examId);
   return withLock_(() => {
@@ -129,25 +80,29 @@ function apiStart(code, examId) {
     if (!s) {
       if (exam.open && now < exam.open) throw new Error('Sınav henüz açılmadı. Açılış: ' + fmtDate_(exam.open));
       if (exam.close && now > exam.close) throw new Error('Sınav kapandı.');
-      const pool = readQuestions_(exam.tab).filter(q => q.active);
+      if (exam.rules && accepted !== true) throw new Error('Başlamak için sınav kurallarını kabul edin.');
+      const pool = examQuestions_(exam).filter(q => q.active);
       if (!pool.length) throw new Error('Bu sınavda henüz soru yok. Eğitmeninize bildirin.');
       let picked = exam.shuffleQ ? shuffle_(pool) : pool.slice();
       if (exam.count && exam.count < picked.length) picked = picked.slice(0, exam.count);
       const plan = picked.map(q => ({
-        id: q.id,
+        id: q.id, n: q.no,
         o: q.type === TYPE.MC ? (exam.shuffleO ? shuffle_(q.letters) : q.letters) : []
       }));
       let deadline = new Date(now.getTime() + exam.minutes * 60000);
       if (exam.close && exam.close < deadline) deadline = exam.close;
-      sheet_(TAB.SESSIONS).appendRow([student.code, exam.id, now, deadline, JSON.stringify(plan), '{}', 'Devam', now]);
+      sheet_(TAB.SESSIONS).appendRow([student.code, exam.id, now, deadline, JSON.stringify(plan), '{}', 'Devam', now,
+        exam.rules ? now : '']);
       s = findSession_(student.code, exam.id);
     }
-    const qmap = indexBy_(readQuestions_(exam.tab), 'id');
+    const qmap = indexBy_(readQuestions_(), 'id');
+    const files = latestFiles_(exam.id, student.code);
     const questions = s.plan.map((p, i) => {
       const q = qmap[p.id];
       if (!q) return { key: p.id, no: i + 1, type: TYPE.SHORT, text: '(Bu soru soru bankasından silinmiş.)', attachment: '', options: [] };
       return {
-        key: q.id, no: i + 1, type: q.type, text: q.text, attachment: safeUrl_(q.attachment),
+        key: q.id, no: i + 1, type: q.type, text: q.text, instructions: q.instructions, attachment: safeUrl_(q.attachment),
+        types: q.type === TYPE.FILE ? q.fileTypes : [], file: q.type === TYPE.FILE && files[q.id] ? publicFile_(files[q.id]) : null,
         options: q.type === TYPE.MC ? p.o.filter(l => q.options[l]).map(l => ({ k: l, t: q.options[l] })) : []
       };
     });
@@ -185,6 +140,91 @@ function apiSubmit(code, examId, answers, auto) {
     finalize_(s, student, exam, final, late || auto ? 'Süre doldu' : 'Öğrenci teslim etti');
     return { ok: true };
   });
+}
+
+/* ---------- Dosya teslimi (server.js, dosyayı diske yazmadan önce ve sonra çağırır) ---------- */
+
+/** Yükleme başlamadan önceki denetim. Geçersizse hata verir. */
+function uploadCheck_(code, examId, qid, origName) {
+  const student = findStudent_(code);
+  const exam = findExam_(examId);
+  const s = findSession_(student.code, exam.id);
+  if (!s || s.status !== 'Devam') throw new Error('Aktif bir sınav oturumu bulunamadı.');
+  if (Date.now() > s.deadline.getTime() + GRACE_MS) throw new Error('Süre doldu. Yeni dosya yüklenemez.');
+  const p = s.plan.filter(x => x.id === String(qid))[0];
+  const q = p && readQuestions_().filter(x => x.id === p.id)[0];
+  if (!q || q.type !== TYPE.FILE) throw new Error('Bu soruya dosya yüklenmez.');
+  const ext = extOf_(origName);
+  if (q.fileTypes.indexOf(ext) < 0) throw new Error('Bu dosya türü kabul edilmiyor. İzin verilen türler: ' + q.fileTypes.join(', '));
+  if (filesOf_(exam.id, student.code, q.id).length >= MAX_VERSIONS) throw new Error('Bu soruya en fazla ' + MAX_VERSIONS + ' kez dosya yüklenebilir.');
+  return { ext: ext };
+}
+
+/**
+ * Diske yazılmış dosyayı öğrenciyle ilişkilendirir ve adını verir.
+ * f: {id, size, sha, orig, startedAt}. place(ad): dosyayı kalıcı yerine taşır. Dönen: {file, oldIds}
+ */
+function uploadCommit_(code, examId, qid, f, place) {
+  const student = findStudent_(code);
+  const exam = findExam_(examId);
+  const s = findSession_(student.code, exam.id);
+  if (!s) throw new Error('Sınav oturumu bulunamadı.');
+  const now = Date.now(), end = s.deadline.getTime();
+  // Süre bitmeden başlayan yükleme, bu arada sınav süre dolduğu için kapanmış olsa da kabul edilir.
+  if (f.startedAt > end + GRACE_MS || now > end + GRACE_MS + UPLOAD_EXTRA_MS) throw new Error('Süre doldu. Dosya kabul edilmedi.');
+  if (s.status !== 'Devam' && now <= end) throw new Error('Sınavı teslim ettiniz. Dosya değiştirilemez.');
+  const p = s.plan.filter(x => x.id === String(qid))[0];
+  if (!p) throw new Error('Soru bulunamadı.');
+  const old = filesOf_(exam.id, student.code, p.id);
+  const version = old.length + 1;
+  const name = 'S' + pad_(p.n || s.plan.indexOf(p) + 1, 2) + '_' + slug_(student.name) + '_K' + pad_(student.no, 4) + '_v' + version + '.' + extOf_(f.orig);
+  place(name);
+  const row = [f.id, new Date(now), exam.id, student.code, student.no, student.name, p.id, p.n || s.plan.indexOf(p) + 1,
+    version, name, String(f.orig).slice(0, 200), f.size, f.sha];
+  sheet_(TAB.FILES).appendRow(row.map(safeText_));
+  if (s.status !== 'Devam') refreshResult_(exam.id, student.code);
+  return { file: publicFile_(latestFiles_(exam.id, student.code)[p.id]), oldIds: old.map(x => x.id) };
+}
+
+function readFiles_() {
+  return rows_(TAB.FILES).filter(r => String(r[0]).trim()).map(r => ({
+    id: String(r[0]), at: r[1], exam: String(r[2]), code: normCode_(r[3]), no: r[4], student: String(r[5]), qid: String(r[6]),
+    qno: Number(r[7]) || 0, version: Number(r[8]) || 1, name: String(r[9]), orig: String(r[10]), size: Number(r[11]) || 0, sha: String(r[12])
+  }));
+}
+
+function filesOf_(examId, code, qid) {
+  return readFiles_().filter(f => f.exam === examId && f.code === code && f.qid === qid);
+}
+
+/** Öğrencinin her soru için geçerli (son) dosyası. */
+function latestFiles_(examId, code) {
+  const m = {};
+  readFiles_().forEach(f => { if (f.exam === examId && f.code === code && (!m[f.qid] || f.version > m[f.qid].version)) m[f.qid] = f; });
+  return m;
+}
+
+function publicFile_(f) {
+  return { name: f.name, orig: f.orig, size: f.size, version: f.version, at: isDate_(f.at) ? fmtDate_(f.at) : String(f.at) };
+}
+
+function extOf_(name) {
+  const m = String(name || '').trim().toLowerCase().match(/\.([a-z0-9]{1,10})$/);
+  return m ? m[1] : '';
+}
+
+function pad_(n, len) {
+  let s = String(n == null ? '' : n);
+  while (s.length < len) s = '0' + s;
+  return s;
+}
+
+/** Ayşe Yılmaz -> Ayse-Yilmaz */
+function slug_(v) {
+  const map = { ş: 's', Ş: 'S', ğ: 'g', Ğ: 'G', ü: 'u', Ü: 'U', ö: 'o', Ö: 'O', ç: 'c', Ç: 'C', ı: 'i', İ: 'I', â: 'a', î: 'i', û: 'u' };
+  const t = String(v || '').replace(/[şŞğĞüÜöÖçÇıİâîû]/g, c => map[c]).normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
+  return t || 'Ogrenci';
 }
 
 /* ------------------------------------------------------------------ */
@@ -269,10 +309,10 @@ function validateQuestionRows_(tabName, rows) {
     if (!id) problems.push(line + 'Soru ID boş.');
     else if (seen[id]) problems.push(line + id + ' kimliği satır ' + seen[id] + ' ile aynı.');
     else seen[id] = i + 2;
-    if ([TYPE.MC, TYPE.TF, TYPE.SHORT].indexOf(type) < 0) problems.push(line + 'Tip geçersiz: "' + type + '".');
+    if ([TYPE.MC, TYPE.TF, TYPE.SHORT, TYPE.FILE].indexOf(type) < 0) problems.push(line + 'Tip geçersiz: "' + type + '".');
     if (!text) problems.push(line + 'Soru metni boş.');
     const correct = String(r[9] == null ? '' : r[9]).trim();
-    if (!correct) problems.push(line + 'Doğru cevap boş.');
+    if (!correct && type !== TYPE.FILE) problems.push(line + 'Doğru cevap boş.');
     if (type === TYPE.MC) {
       const filled = LETTERS.filter((l, k) => String(r[4 + k] || '').trim());
       if (filled.length < 2) problems.push(line + 'Çoktan seçmeli soruda en az 2 şık olmalı.');
@@ -292,32 +332,86 @@ function validateQuestionRows_(tabName, rows) {
 
 function finalize_(s, student, exam, answers, how) {
   const now = new Date();
-  const qmap = indexBy_(readQuestions_(exam.tab), 'id');
-  let score = 0, total = 0, right = 0, wrong = 0, blank = 0;
+  const qmap = indexBy_(readQuestions_(), 'id');
   const rows = [];
   s.plan.forEach(p => {
     const q = qmap[p.id];
     if (!q) return;
+    if (q.type === TYPE.FILE) {   // elle değerlendirilir; refreshResult_ doldurur
+      rows.push([now, exam.id, student.code, TAB.QUESTIONS, q.id, '', FILE_MARK, '', 0, q.points]);
+      return;
+    }
     const a = answers[p.id];
     const g = grade_(q, a);
-    total += q.points; score += g.points;
-    if (g.status === 'dogru') right++; else if (g.status === 'yanlis') wrong++; else blank++;
-    rows.push([now, exam.id, student.code, exam.tab, q.id, displayAnswer_(q, a), displayAnswer_(q, q.correct),
-      g.status === 'dogru' ? 1 : 0, g.points]);
+    rows.push([now, exam.id, student.code, TAB.QUESTIONS, q.id, displayAnswer_(q, a), displayAnswer_(q, q.correct),
+      g.status === 'dogru' ? 1 : 0, g.points, q.points]);
   });
   if (rows.length) {
     const ans = sheet_(TAB.ANSWERS);
-    ans.getRange(ans.getLastRow() + 1, 1, rows.length, rows[0].length).setValues(rows);
+    ans.getRange(ans.getLastRow() + 1, 1, rows.length, rows[0].length).setValues(rows.map(r => r.map(safeText_)));
   }
   const res = sheet_(TAB.RESULTS);
-  const r = res.getLastRow() + 1;
   const minutes = Math.round((Math.min(now, s.deadline) - s.start) / 6000) / 10;
-  res.getRange(r, 1, 1, 12).setValues([[now, exam.id, student.code, student.name, score, total,
-    '', right, wrong, blank, minutes, how]]);
-  // Ayırıcı içermeyen formül: dosya Türkçe (;) ya da İngilizce (,) ayarlı olsa da çalışır.
-  res.getRange(r, 7).setFormula('=IFERROR(E' + r + '/F' + r + ')');
+  res.getRange(res.getLastRow() + 1, 1, 1, 13).setValues([[now, exam.id, student.code, safeText_(student.name), 0,
+    rows.reduce((a, r) => a + r[9], 0), '', 0, 0, 0, minutes, how, 0]]);
   const ses = sheet_(TAB.SESSIONS);
   ses.getRange(s.row, 6, 1, 3).setValues([[JSON.stringify(answers || {}), 'Tamamlandı', now]]);
+  refreshResult_(exam.id, student.code);
+}
+
+/**
+ * Sonuç satırını cevaplardan, teslim edilen dosyalardan ve eğitmen puanlarından yeniden hesaplar.
+ * Otomatik puanlanan soruların teslim anındaki puanı değişmez.
+ */
+function refreshResult_(examId, code) {
+  const res = sheet_(TAB.RESULTS);
+  const all = res.getDataRange().getValues();
+  let r = -1;
+  for (let i = all.length - 1; i > 0; i--) if (String(all[i][1]) === examId && normCode_(all[i][2]) === code) { r = i + 1; break; }
+  if (r < 0) return;
+  const files = latestFiles_(examId, code), grades = gradesOf_(examId, code);
+  const ans = sheet_(TAB.ANSWERS);
+  let score = 0, right = 0, wrong = 0, blank = 0, pending = 0;
+  ans.getDataRange().getValues().forEach((a, i) => {
+    if (i === 0 || String(a[1]) !== examId || normCode_(a[2]) !== code) return;
+    if (String(a[6]) === FILE_MARK) {
+      const f = files[String(a[4])], g = grades[String(a[4])];
+      const pts = g ? g.points : 0;
+      ans.getRange(i + 1, 6).setValue(f ? f.name : '');
+      ans.getRange(i + 1, 9).setValue(pts);
+      score += pts;
+      if (!g) { if (f) pending++; else blank++; }
+      return;
+    }
+    score += Number(a[8]) || 0;
+    if (Number(a[7]) === 1) right++; else if (String(a[5]).trim() === '') blank++; else wrong++;
+  });
+  res.getRange(r, 5).setValue(Math.round(score * 100) / 100);
+  res.getRange(r, 8, 1, 3).setValues([[right, wrong, blank]]);
+  res.getRange(r, 13).setValue(pending);
+  res.getRange(r, 7).setFormula('=IFERROR(E' + r + '/F' + r + ')');
+}
+
+function gradesOf_(examId, code) {
+  const m = {};
+  rows_(TAB.GRADES).forEach(r => {
+    if (String(r[0]) === examId && normCode_(r[1]) === code) m[String(r[2])] = { points: Number(r[3]) || 0, note: String(r[4] || ''), by: String(r[5] || '') };
+  });
+  return m;
+}
+
+/** Süresi dolmuş ama öğrencinin sayfası kapandığı için açık kalmış oturumları teslim eder. */
+function finalizeExpired_() {
+  const exams = indexBy_(readExams_(), 'id'), now = Date.now();
+  rows_(TAB.SESSIONS).forEach(r => {
+    if (String(r[6]).trim() !== 'Devam' || now <= new Date(r[3]).getTime() + GRACE_MS) return;
+    const exam = exams[String(r[1]).trim()], code = normCode_(r[0]);
+    if (!exam) return;
+    let student;
+    try { student = findStudent_(code); } catch (e) { student = { code: code, name: code, no: 0 }; }
+    const s = findSession_(code, exam.id);
+    if (s && s.status === 'Devam') finalize_(s, student, exam, s.saved, 'Süre doldu');
+  });
 }
 
 function displayAnswer_(q, a) {
@@ -367,7 +461,6 @@ function readExams_() {
   return rows_(TAB.EXAMS).filter(r => String(r[0]).trim()).map(r => ({
     id: String(r[0]).trim(),
     title: String(r[1] || r[0]).trim(),
-    tab: String(r[2]).trim(),
     minutes: Number(r[3]) > 0 ? Number(r[3]) : 30,
     count: Number(r[4]) > 0 ? Math.floor(Number(r[4])) : 0,
     open: isDate_(r[5]) ? r[5] : null,
@@ -375,7 +468,10 @@ function readExams_() {
     active: r[7] === true,
     shuffleQ: r[8] === true,
     shuffleO: r[9] === true,
-    desc: String(r[10] || '')
+    desc: String(r[10] || ''),
+    questions: parseList_(r[11]),
+    teachers: splitTabs_(r[12]).map(normCode_),
+    rules: String(r[13] || '').trim()
   }));
 }
 
@@ -385,8 +481,23 @@ function findExam_(examId) {
   return e;
 }
 
-function readQuestions_(tab) {
-  return rows_(tab).filter(r => String(r[0]).trim()).map(r => questionFromRow_(r));
+function parseList_(v) {
+  try { const a = JSON.parse(String(v || '[]')); return Array.isArray(a) ? a.map(String) : []; } catch (e) { return []; }
+}
+
+function readQuestions_() {
+  return rows_(TAB.QUESTIONS).filter(r => String(r[0]).trim()).map(r => questionFromRow_(r));
+}
+
+/** Sınava eklenen sorular, sınavdaki sırasıyla; no: sınavdaki soru numarası. */
+function examQuestions_(exam) {
+  const m = indexBy_(readQuestions_(), 'id');
+  return exam.questions.filter(id => m[id]).map((id, i) => Object.assign({}, m[id], { no: i + 1 }));
+}
+
+function examCount_(exam) {
+  const n = examQuestions_(exam).filter(q => q.active).length;
+  return exam.count ? Math.min(exam.count, n) : n;
 }
 
 function questionFromRow_(r) {
@@ -407,12 +518,16 @@ function questionFromRow_(r) {
     alternatives: String(r[10] == null ? '' : r[10]),
     points: Number(r[11]) > 0 ? Number(r[11]) : 1,
     topic: String(r[12] == null ? '' : r[12]).trim(),
-    active: r[13] === true
+    active: r[13] === true,
+    instructions: String(r[14] == null ? '' : r[14]),
+    fileTypes: typeList_(r[15]),
+    owners: splitTabs_(r[16]).map(normCode_)
   };
 }
 
-function countActive_(tab) {
-  try { return readQuestions_(tab).filter(q => q.active).length; } catch (e) { return 0; }
+function typeList_(v) {
+  const l = String(v || '').toLowerCase().split(/[\s,;]+/).map(x => x.replace(/^\*?\./, '')).filter(x => /^[a-z0-9]{1,10}$/.test(x));
+  return l.length ? l.filter((x, i) => l.indexOf(x) === i) : DEFAULT_TYPES.split(', ');
 }
 
 function findStudent_(code) {
@@ -420,7 +535,7 @@ function findStudent_(code) {
   if (!c) throw new Error('Giriş kodunu girin.');
   const r = rows_(TAB.STUDENTS).filter(x => String(x[0]).trim().toUpperCase() === c)[0];
   if (!r) throw new Error('Bu giriş kodu bulunamadı. Kodu kontrol edip tekrar deneyin.');
-  return { code: c, name: String(r[1] || '').trim() || c };
+  return { code: c, name: String(r[1] || '').trim() || c, no: Number(r[4]) || 0 };
 }
 
 function findSession_(code, examId) {
@@ -445,59 +560,13 @@ function findSession_(code, examId) {
 /* ------------------------------------------------------------------ */
 
 /** Sonu _ ile biten fonksiyonlar web sayfasından çağrılamaz. */
-function generateCodes_(tabName, len) {
-  const sh = sheet_(tabName || TAB.STUDENTS);
-  len = len || 6;
-  const v = sh.getDataRange().getValues();
-  const used = {};
-  v.slice(1).forEach(r => { if (String(r[0]).trim()) used[String(r[0]).trim().toUpperCase()] = true; });
-  const chars = CODE_CHARS;
-  let n = 0;
-  for (let i = 1; i < v.length; i++) {
-    if (String(v[i][0]).trim() || !String(v[i][1]).trim()) continue;
-    let code;
-    do {
-      code = '';
-      for (let k = 0; k < len; k++) code += chars.charAt(Math.floor(Math.random() * chars.length));
-    } while (used[code]);
-    used[code] = true;
-    sh.getRange(i + 1, 1).setValue(code);
-    n++;
-  }
-  return n;
-}
-
-function validateAll_() {
-  const problems = [];
-  const book = ss_();
-  const exams = readExams_();
-  const seen = {};
-  exams.forEach((e, i) => {
-    const line = TAB.EXAMS + ' satır ' + (i + 2) + ' (' + e.id + '): ';
-    if (seen[e.id]) problems.push(line + 'Sınav kodu tekrar ediyor.');
-    seen[e.id] = true;
-    if (!book.getSheetByName(e.tab)) { problems.push(line + '"' + e.tab + '" adında bir soru sekmesi yok.'); return; }
-    const active = readQuestions_(e.tab).filter(q => q.active).length;
-    if (!active) problems.push(line + 'Soru sekmesinde aktif soru yok.');
-    if (e.count && e.count > active) problems.push(line + 'Soru sayısı (' + e.count + ') aktif soru sayısından (' + active + ') fazla. Tüm aktif sorular sorulacak.');
-    if (e.open && e.close && e.open >= e.close) problems.push(line + 'Açılış zamanı kapanıştan sonra.');
-  });
-  const tabs = {};
-  exams.forEach(e => { tabs[e.tab] = true; });
-  Object.keys(tabs).forEach(t => {
-    const sh = book.getSheetByName(t);
-    if (sh) problems.push.apply(problems, validateQuestionRows_(t, sh.getDataRange().getValues().slice(1)));
-  });
-  return problems;
-}
-
 /* ------------------------------------------------------------------ */
 /* Yönetim paneli (Panel.html bu fonksiyonları çağırır)               */
 /* ------------------------------------------------------------------ */
 
 function tApiLogin(code) {
   const t = findTeacher_(code);
-  return { code: t.code, name: t.name, tabs: t.tabs, admin: t.admin };
+  return { code: t.code, name: t.name, admin: t.admin };
 }
 
 /* ---------- Kişi yönetimi (yalnızca yönetici) ---------- */
@@ -506,9 +575,11 @@ const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 function aApiPeople(code) {
   assertAdmin_(code);
-  const students = peopleRows_(TAB.STUDENTS).map(p => ({ code: p.code, name: p.name, email: p.c, note: p.d }));
-  const teachers = peopleRows_(TAB.TEACHERS, 5).map(p => ({ code: p.code, name: p.name, role: p.c || 'Eğitmen', tabs: p.d, note: p.e }));
-  return { students: students, teachers: teachers, tabs: questionTabs_() };
+  const students = peopleRows_(TAB.STUDENTS, 5).map(p => ({ code: p.code, name: p.name, email: p.c, note: p.d, no: Number(p.e) || 0 }));
+  const exams = readExams_();
+  const teachers = peopleRows_(TAB.TEACHERS, 5).map(p => ({ code: p.code, name: p.name, role: p.c || 'Eğitmen', note: p.e,
+    exams: exams.filter(x => x.teachers.indexOf(p.code) >= 0).map(x => x.id) }));
+  return { students: students, teachers: teachers };
 }
 
 /** list: [{name, email, note, code?}] Kod boşsa üretilir. */
@@ -517,7 +588,7 @@ function aApiAddStudents(code, list) {
   if (!Array.isArray(list) || !list.length) throw new Error('Eklenecek öğrenci yok.');
   if (list.length > 2000) throw new Error('Tek seferde en fazla 2000 öğrenci eklenebilir.');
   return withLock_(() => {
-    const existing = peopleRows_(TAB.STUDENTS);
+    const existing = peopleRows_(TAB.STUDENTS, 5);
     const used = {};
     existing.forEach(p => { if (p.code) used[p.code] = true; });
     const staff = {};
@@ -543,8 +614,12 @@ function aApiAddStudents(code, list) {
     });
     if (added.length) {
       const sh = sheet_(TAB.STUDENTS);
-      const at = lastPersonRow_(sh) + 1;
-      sh.getRange(at, 1, added.length, 4).setValues(added.map(a => [a.code, a.name, safeText_(a.email), safeText_(a.note)]));
+      const at = lastPersonRow_(sh, 5) + 1;
+      // Kayıt numarası bir kez verilir, öğrenci silinse de başkasına geçmez. Dosya adlarında giriş kodu yerine kullanılır.
+      const props = PropertiesService.getScriptProperties();
+      let no = existing.reduce((m, p) => Math.max(m, Number(p.e) || 0), Number(props.getProperty('SON_KAYIT_NO')) || 0);
+      sh.getRange(at, 1, added.length, 5).setValues(added.map(a => [a.code, safeText_(a.name), safeText_(a.email), safeText_(a.note), a.no = ++no]));
+      props.setProperty('SON_KAYIT_NO', String(no));
     }
     return { added: added, skipped: skipped };
   });
@@ -556,8 +631,8 @@ function aApiUpdateStudent(code, studentCode, s) {
   if (!name) throw new Error('Ad soyad boş olamaz.');
   return withLock_(() => {
     const sh = sheet_(TAB.STUDENTS);
-    const at = personRow_(sh, studentCode);
-    sh.getRange(at, 2, 1, 3).setValues([[name, safeText_(String(s.email || '').trim()), safeText_(String(s.note || '').trim())]]);
+    const at = personRow_(sh, studentCode, 5);
+    sh.getRange(at, 2, 1, 3).setValues([[safeText_(name), safeText_(String(s.email || '').trim()), safeText_(String(s.note || '').trim())]]);
     return { ok: true };
   });
 }
@@ -566,8 +641,8 @@ function aApiDeleteStudent(code, studentCode) {
   assertAdmin_(code);
   return withLock_(() => {
     const sh = sheet_(TAB.STUDENTS);
-    const at = personRow_(sh, studentCode);
-    sh.getRange(at, 1, 1, 4).deleteCells(SpreadsheetApp.Dimension.ROWS);
+    const at = personRow_(sh, studentCode, 5);
+    sh.getRange(at, 1, 1, 5).deleteCells(SpreadsheetApp.Dimension.ROWS);
     return { ok: true };
   });
 }
@@ -576,9 +651,9 @@ function aApiNewStudentCode(code, studentCode) {
   assertAdmin_(code);
   return withLock_(() => {
     const sh = sheet_(TAB.STUDENTS);
-    const at = personRow_(sh, studentCode);
+    const at = personRow_(sh, studentCode, 5);
     const used = {};
-    peopleRows_(TAB.STUDENTS).concat(peopleRows_(TAB.TEACHERS, 5)).forEach(p => { used[p.code] = true; });
+    peopleRows_(TAB.STUDENTS, 5).concat(peopleRows_(TAB.TEACHERS, 5)).forEach(p => { used[p.code] = true; });
     const c = uniqueCode_(used, 6);
     sh.getRange(at, 1).setValue(c);
     return { code: c };
@@ -590,22 +665,19 @@ function aApiSaveTeacher(code, t, isNew) {
   const name = String(t.name || '').trim();
   if (!name) throw new Error('Ad soyad boş olamaz.');
   const role = t.role === 'Yönetici' ? 'Yönetici' : 'Eğitmen';
-  const all = questionTabs_();
-  const tabs = role === 'Yönetici' ? '' : (t.tabs || []).filter(x => all.indexOf(x) >= 0).join(', ');
-  if (role === 'Eğitmen' && !tabs) throw new Error('Eğitmen için en az bir modül seçin.');
   const note = safeText_(String(t.note || '').trim());
   return withLock_(() => {
     const sh = sheet_(TAB.TEACHERS);
     if (isNew) {
       const used = {};
-      peopleRows_(TAB.TEACHERS, 5).concat(peopleRows_(TAB.STUDENTS)).forEach(p => { used[p.code] = true; });
+      peopleRows_(TAB.TEACHERS, 5).concat(peopleRows_(TAB.STUDENTS, 5)).forEach(p => { used[p.code] = true; });
       const c = uniqueCode_(used, 8);
-      sh.getRange(lastPersonRow_(sh, 5) + 1, 1, 1, 5).setValues([[c, name, role, tabs, note]]);
+      sh.getRange(lastPersonRow_(sh, 5) + 1, 1, 1, 5).setValues([[c, safeText_(name), role, '', note]]);
       return { code: c };
     }
     const tc = normCode_(t.code);
     if (tc === me.code && role !== 'Yönetici') throw new Error('Kendi yönetici yetkinizi kaldıramazsınız.');
-    sh.getRange(personRow_(sh, tc, 5), 2, 1, 4).setValues([[name, role, tabs, note]]);
+    sh.getRange(personRow_(sh, tc, 5), 2, 1, 4).setValues([[safeText_(name), role, '', note]]);
     return { code: tc };
   });
 }
@@ -623,191 +695,50 @@ function aApiDeleteTeacher(code, teacherCode) {
 
 /* ---------- Genel bakış ve notlar (yalnızca yönetici) ---------- */
 
-/**
- * Tüm modüllerin sonuçları. Bir öğrencinin modül notu, o modüldeki sınavlardan
- * en son teslim ettiğinin yüzdesidir.
- */
 function aApiOverview(code) {
   assertAdmin_(code);
-  const tabs = questionTabs_();
-  const exams = readExams_();
-  const examTab = {};
-  exams.forEach(e => { examTab[e.id] = e.tab; });
-  const results = rows_(TAB.RESULTS).filter(r => String(r[1]).trim() && String(r[2]).trim()).map(r => {
-    const score = Number(r[4]) || 0, total = Number(r[5]) || 0, exam = String(r[1]).trim();
-    return { t: isDate_(r[0]) ? r[0].getTime() : 0, at: isDate_(r[0]) ? fmtDate_(r[0]) : String(r[0]), exam: exam,
-      tab: examTab[exam] || '', code: normCode_(r[2]), name: String(r[3] || '').trim(), score: score, total: total,
-      pct: total ? Math.round(score / total * 1000) / 10 : 0, right: Number(r[7]) || 0, wrong: Number(r[8]) || 0,
-      blank: Number(r[9]) || 0, minutes: Number(r[10]) || 0, how: String(r[11] || '') };
-  });
+  finalizeExpired_();
+  const exams = readExams_(), known = indexBy_(exams, 'id');
+  const results = rows_(TAB.RESULTS).filter(r => String(r[1]).trim() && String(r[2]).trim()).map(r => Object.assign(resultRow_(r), { t: isDate_(r[0]) ? r[0].getTime() : 0 }));
   const people = {}, order = [];
-  peopleRows_(TAB.STUDENTS).forEach(p => {
-    people[p.code] = { code: p.code, name: p.name, email: p.c, note: p.d, listed: true, grades: {} }; order.push(p.code);
+  peopleRows_(TAB.STUDENTS, 5).forEach(p => {
+    people[p.code] = { code: p.code, name: p.name, email: p.c, note: p.d, no: Number(p.e) || 0, listed: true, grades: {} }; order.push(p.code);
   });
-  results.slice().sort((a, b) => a.t - b.t).forEach(r => {
+  results.sort((a, b) => a.t - b.t).forEach(r => {
     let p = people[r.code];
-    if (!p) { p = people[r.code] = { code: r.code, name: r.name, email: '', note: '', listed: false, grades: {} }; order.push(r.code); }
-    if (!r.tab) return;
-    const prev = p.grades[r.tab];
-    p.grades[r.tab] = { pct: r.pct, score: r.score, total: r.total, exam: r.exam, at: r.at, attempts: (prev ? prev.attempts : 0) + 1 };
-  });
-  const qtext = {};
-  tabs.forEach(tab => { try { readQuestions_(tab).forEach(q => { qtext[tab + '|' + q.id] = q.text; }); } catch (e) {} });
-  const stats = {};
-  rows_(TAB.ANSWERS).forEach(r => {
-    const tab = String(r[3]).trim(), id = String(r[4]).trim();
-    if (!id) return;
-    const k = tab + '|' + id;
-    if (!qtext[k]) return;   // silinmiş soruların eski cevapları istatistikte gösterilmez
-    const s = stats[k] || (stats[k] = { tab: tab, id: id, text: qtext[k], n: 0, right: 0 });
-    s.n++; s.right += Number(r[7]) === 1 ? 1 : 0;
+    if (!p) { p = people[r.code] = { code: r.code, name: r.name, email: '', note: '', no: 0, listed: false, grades: {} }; order.push(r.code); }
+    if (known[r.exam]) p.grades[r.exam] = { pct: r.pct, score: r.score, total: r.total, pending: r.pending, at: r.at };
   });
   return {
-    tabs: tabs,
-    exams: exams.map(e => ({ id: e.id, title: e.title, tab: e.tab })),
+    exams: exams.map(e => ({ id: e.id, title: e.title })),
     students: order.map(c => people[c]),
-    results: results.sort((a, b) => b.t - a.t).map(r => { delete r.t; return r; }),
-    questions: Object.keys(stats).map(k => stats[k]).sort((a, b) => a.right / a.n - b.right / b.n || b.n - a.n)
+    results: results.reverse().map(r => { delete r.t; return r; }),
+    questions: questionStats_(null)
   };
 }
 
-/* ---------- Modül yönetimi (yalnızca yönetici) ---------- */
+function resultRow_(r) {
+  const score = Number(r[4]) || 0, total = Number(r[5]) || 0;
+  return { at: isDate_(r[0]) ? fmtDate_(r[0]) : String(r[0]), exam: String(r[1]).trim(), code: normCode_(r[2]), name: String(r[3] || '').trim(),
+    score: score, total: total, pct: total ? Math.round(score / total * 1000) / 10 : 0, right: Number(r[7]) || 0, wrong: Number(r[8]) || 0,
+    blank: Number(r[9]) || 0, minutes: Number(r[10]) || 0, how: String(r[11] || ''), pending: Number(r[12]) || 0 };
+}
 
-const MODULE_RE = /^M(\d{1,2})\s+(.+)$/;
-
-function aApiModules(code) {
-  assertAdmin_(code);
-  const exams = readExams_();
-  const teachers = peopleRows_(TAB.TEACHERS, 5).filter(p => (p.c || 'Eğitmen') !== 'Yönetici');
-  return questionTabs_().map(tab => {
-    const m = tab.match(MODULE_RE);
-    const qs = rows_(tab).filter(r => String(r[0]).trim());
-    return {
-      tab: tab, no: m ? Number(m[1]) : null, name: m ? m[2].trim() : tab,
-      questions: qs.length, active: qs.filter(r => r[13] !== false).length,
-      exams: exams.filter(e => e.tab === tab).map(e => e.id),
-      teachers: teachers.filter(p => splitTabs_(p.d).indexOf(tab) >= 0).map(p => p.name)
-    };
+/** Otomatik puanlanan soruların başarı oranları. exams: {sınavKodu: ...} ya da null (tümü). */
+function questionStats_(exams) {
+  const text = {}, stats = {};
+  readQuestions_().forEach(q => { if (q.type !== TYPE.FILE) text[q.id] = q.text; });
+  rows_(TAB.ANSWERS).forEach(r => {
+    const id = String(r[4]).trim();
+    if (!text[id] || (exams && !exams[String(r[1]).trim()])) return;   // silinmiş soruların eski cevapları gösterilmez
+    const s = stats[id] || (stats[id] = { id: id, text: text[id], n: 0, right: 0 });
+    s.n++; s.right += Number(r[7]) === 1 ? 1 : 0;
   });
-}
-
-function aApiAddModule(code, no, name) {
-  assertAdmin_(code);
-  const tab = moduleTabName_(no, name);
-  return withLock_(() => {
-    const ss = ss_();
-    assertFreeModule_(tab, null);
-    const all = questionTabs_();
-    let sh;
-    if (all.length) {
-      sh = ss.getSheetByName(all[0]).copyTo(ss);
-      sh.setName(tab);
-      const nr = sh.getMaxRows(), nc = sh.getMaxColumns();
-      if (nr > 1) sh.getRange(2, 1, nr - 1, nc).clearContent();
-    } else {
-      sh = ss.insertSheet(tab);
-      sh.getRange(1, 1, 1, 14).setValues([[Q_HEADER, 'Tip', 'Soru Metni', 'Ek Dosya', 'Şık A', 'Şık B', 'Şık C', 'Şık D', 'Şık E',
-        'Doğru Cevap', 'Diğer Kabul Edilen', 'Puan', 'Konu', 'Aktif']]);
-    }
-    placeModule_(sh, tab);
-    return { tab: tab };
-  });
-}
-
-function aApiRenameModule(code, oldTab, no, name) {
-  assertAdmin_(code);
-  oldTab = String(oldTab || '').trim();
-  if (questionTabs_().indexOf(oldTab) < 0) throw new Error('Modül bulunamadı. Sayfayı yenileyin.');
-  const tab = moduleTabName_(no, name);
-  if (tab === oldTab) return { tab: tab };
-  return withLock_(() => {
-    assertFreeModule_(tab, oldTab);
-    const sh = sheet_(oldTab);
-    sh.setName(tab);
-    replaceInColumn_(TAB.EXAMS, 3, v => v.trim() === oldTab ? tab : null);
-    replaceInColumn_(TAB.ANSWERS, 4, v => v.trim() === oldTab ? tab : null);
-    replaceInColumn_(TAB.TEACHERS, 4, v => {
-      const list = splitTabs_(v);
-      return list.indexOf(oldTab) < 0 ? null : list.map(x => x === oldTab ? tab : x).join(', ');
-    });
-    placeModule_(sh, tab);
-    return { tab: tab };
-  });
-}
-
-function aApiDeleteModule(code, tab) {
-  assertAdmin_(code);
-  tab = String(tab || '').trim();
-  if (questionTabs_().indexOf(tab) < 0) throw new Error('Modül bulunamadı. Sayfayı yenileyin.');
-  return withLock_(() => {
-    const n = rows_(tab).filter(r => String(r[0]).trim()).length;
-    if (n) throw new Error('Bu modülde ' + n + ' soru var. Önce soruları silin ya da modülü silmek yerine adını değiştirin.');
-    const ex = readExams_().filter(e => e.tab === tab).map(e => e.id);
-    if (ex.length) throw new Error('Bu modüle bağlı sınav var: ' + ex.join(', ') + '. Önce sınavı silin.');
-    replaceInColumn_(TAB.TEACHERS, 4, v => {
-      const list = splitTabs_(v);
-      return list.indexOf(tab) < 0 ? null : list.filter(x => x !== tab).join(', ');
-    });
-    ss_().deleteSheet(sheet_(tab));
-    return { ok: true };
-  });
-}
-
-function moduleTabName_(no, name) {
-  const n = Number(no);
-  if (!(n >= 1 && n <= 99 && Math.floor(n) === n)) throw new Error('Modül numarası 1 ile 99 arasında bir tam sayı olmalı.');
-  name = String(name || '').replace(/\s+/g, ' ').trim();
-  if (!name) throw new Error('Modül adı boş olamaz.');
-  if (/[\[\]*?\/\\:';,]/.test(name)) throw new Error('Modül adında şu karakterler kullanılamaz: [ ] * ? / \\ : \' ; ,');
-  if (name.length > 80) throw new Error('Modül adı en fazla 80 karakter olabilir.');
-  return 'M' + (n < 10 ? '0' + n : String(n)) + ' ' + name;
-}
-
-function assertFreeModule_(tab, exceptTab) {
-  const no = tab.match(MODULE_RE)[1];
-  ss_().getSheets().forEach(sh => {
-    const nm = sh.getName();
-    if (nm === exceptTab) return;
-    if (nm.toLowerCase() === tab.toLowerCase()) throw new Error('"' + tab + '" adında bir sekme zaten var.');
-    const m = nm.match(MODULE_RE);
-    if (m && Number(m[1]) === Number(no) && String(sh.getRange(1, 1).getValue()).trim() === Q_HEADER)
-      throw new Error(Number(no) + ' numaralı modül zaten var: ' + nm);
-  });
-}
-
-/** Modül sekmesini numarasına göre diğer modül sekmelerinin arasına taşır. */
-function placeModule_(sh, tab) {
-  const ss = ss_();
-  const no = Number(tab.match(MODULE_RE)[1]);
-  const names = ss.getSheets().map(s => s.getName());
-  const others = ss.getSheets().filter(s => s.getName() !== tab && String(s.getRange(1, 1).getValue()).trim() === Q_HEADER);
-  if (!others.length) return;
-  const next = others.filter(s => { const m = s.getName().match(MODULE_RE); return m && Number(m[1]) > no; })[0];
-  let pos = next ? names.indexOf(next.getName()) : names.indexOf(others[others.length - 1].getName()) + 1;  // 0 tabanlı hedef
-  if (names.indexOf(tab) < pos) pos--;
-  ss.setActiveSheet(sh);
-  ss.moveActiveSheet(pos + 1);
+  return Object.keys(stats).map(k => stats[k]).sort((a, b) => a.right / a.n - b.right / b.n || b.n - a.n);
 }
 
 function splitTabs_(v) {
   return String(v || '').split(/[,;]/).map(s => s.trim()).filter(Boolean);
-}
-
-/** fn(değer) null dışında bir şey döndürürse hücre güncellenir. */
-function replaceInColumn_(tabName, col, fn) {
-  const sh = sheet_(tabName);
-  const n = sh.getLastRow() - 1;
-  if (n < 1) return 0;
-  const rg = sh.getRange(2, col, n, 1);
-  const v = rg.getValues();
-  let changed = 0;
-  const out = v.map(r => {
-    const x = fn(String(r[0] == null ? '' : r[0]));
-    if (x === null || x === undefined) return [r[0]];
-    changed++; return [x];
-  });
-  if (changed) rg.setValues(out);
-  return changed;
 }
 
 function assertAdmin_(code) {
@@ -859,56 +790,84 @@ function safeText_(v) {
   return typeof v === 'string' && /^[=+@]/.test(v) ? "'" + v : v;
 }
 
-function tApiQuestions(code, tab) {
-  assertTab_(findTeacher_(code), tab);
-  return readQuestions_(tab).map(q => ({
-    id: q.id, type: q.type, text: q.text, attachment: q.attachment,
+/* ---------- Sorular ---------- */
+
+/** examId doluysa sınavın soruları sırasıyla, boşsa kişinin görebildiği bütün sorular. */
+function tApiQuestions(code, examId) {
+  const t = findTeacher_(code);
+  const exams = readExams_();
+  const list = examId ? examQuestions_(examFor_(t, examId)) : visibleQuestions_(t);
+  return list.map(q => ({
+    id: q.id, no: q.no || 0, type: q.type, text: q.text, attachment: q.attachment,
     options: LETTERS.map(l => q.options[l] || ''),
     correct: q.correct, alternatives: q.alternatives, points: q.points,
-    topic: q.topic, active: q.active
+    topic: q.topic, active: q.active, instructions: q.instructions, fileTypes: q.type === TYPE.FILE ? q.fileTypes.join(', ') : '',
+    exams: exams.filter(e => e.questions.indexOf(q.id) >= 0).map(e => e.id)
   }));
 }
 
-function tApiSaveQuestion(code, tab, q) {
-  assertTab_(findTeacher_(code), tab);
+function visibleQuestions_(t) {
+  const all = readQuestions_();
+  if (t.admin) return all;
+  const mine = {};
+  readExams_().filter(e => canExam_(t, e)).forEach(e => e.questions.forEach(id => { mine[id] = true; }));
+  return all.filter(q => mine[q.id] || q.owners.indexOf(t.code) >= 0);
+}
+
+function assertQuestion_(t, id) {
+  if (!visibleQuestions_(t).some(q => q.id === String(id).trim())) throw new Error(id + ' kimlikli soru bulunamadı ya da yetkiniz yok.');
+}
+
+function questionRow_(q, id, type, correct, active, owners) {
+  const opts = (q.options || []).slice(0, 5).map(o => String(o == null ? '' : o).trim());
+  while (opts.length < 5) opts.push('');
+  const file = type === TYPE.FILE;
+  return [id, type, String(q.text || '').trim(), String(q.attachment || '').trim()].concat(file ? ['', '', '', '', ''] : opts)
+    .concat([file ? '' : correct, file ? '' : String(q.alternatives || '').trim(), Number(q.points) > 0 ? Number(q.points) : 1,
+      String(q.topic || '').trim(), active, String(q.instructions || '').trim(), file ? typeList_(q.fileTypes).join(', ') : '', owners]);
+}
+
+/** Yeni soru, examId doluysa o sınavın sonuna da eklenir. */
+function tApiSaveQuestion(code, examId, q) {
+  const t = findTeacher_(code);
+  if (examId) examFor_(t, examId);
   return withLock_(() => {
-    const sh = sheet_(tab);
+    const sh = sheet_(TAB.QUESTIONS);
     const values = sh.getDataRange().getValues();
     let id = String(q.id || '').trim();
-    if (!id) id = nextQuestionId_(tab, values.slice(1).map(r => String(r[0]).trim()));
-    const opts = (q.options || []).slice(0, 5);
-    while (opts.length < 5) opts.push('');
-    const row = [id, String(q.type || ''), String(q.text || ''), String(q.attachment || '').trim()]
-      .concat(opts.map(o => String(o || '').trim()))
-      .concat([String(q.correct == null ? '' : q.correct).trim(), String(q.alternatives || '').trim(),
-        Number(q.points) > 0 ? Number(q.points) : 1, String(q.topic || '').trim(), q.active !== false]);
-    const problems = validateQuestionRows_(tab, [row]).map(p => p.replace(/^.*?satır \d+: /, ''));
-    if (problems.length) throw new Error(problems.join(' '));
-    const safe = row.map(v => typeof v === 'string' && /^[=+@]/.test(v) ? "'" + v : v);
     let at = -1;
-    for (let i = 1; i < values.length; i++) if (String(values[i][0]).trim() === id) { at = i + 1; break; }
+    if (id) for (let i = 1; i < values.length; i++) if (String(values[i][0]).trim() === id) { at = i + 1; break; }
     if (at > 0 && q.isNew) throw new Error(id + ' kimlikli bir soru zaten var. Başka bir ID yazın ya da boş bırakın.');
     if (at < 0 && !q.isNew) throw new Error(id + ' kimlikli soru bulunamadı. Sayfayı yenileyin.');
-    if (at < 0) at = lastFilledRow_(values) + 1;
-    sh.getRange(at, 1, 1, 14).setValues([safe]);
+    if (at > 0) assertQuestion_(t, id);
+    if (at > 0 && String(values[at - 1][1]).trim() !== String(q.type) && readFiles_().some(f => f.qid === id))
+      throw new Error('Bu soruya dosya teslim edilmiş; tipi değiştirilemez.');
+    if (!id) id = nextQuestionId_(values.slice(1).map(r => String(r[0]).trim()));
+    const owners = at > 0 ? String(values[at - 1][16] || '') : t.code;
+    const row = questionRow_(q, id, String(q.type || ''), String(q.correct == null ? '' : q.correct).trim(), q.active !== false, owners);
+    const problems = validateQuestionRows_(TAB.QUESTIONS, [row]).map(p => p.replace(/^.*?satır \d+: /, ''));
+    if (problems.length) throw new Error(problems.join(' '));
+    const isNew = at < 0;
+    if (isNew) at = lastFilledRow_(values) + 1;
+    sh.getRange(at, 1, 1, 17).setValues([row.map(safeText_)]);
+    if (isNew && examId) addToExam_(examId, [id]);
     return { id: id };
   });
 }
 
 /**
- * Toplu soru içe aktarma. rows: [{id, type, text, attachment, options[5], correct, alternatives, points, topic, active}]
- * Geçersiz satırlar atlanır ve nedeni döner; ID boşsa otomatik verilir.
+ * Toplu soru içe aktarma. Geçersiz satırlar atlanır ve nedeni döner; ID boşsa otomatik verilir.
  */
-function tApiImportQuestions(code, tab, rows) {
-  assertTab_(findTeacher_(code), tab);
+function tApiImportQuestions(code, examId, rows) {
+  const t = findTeacher_(code);
+  if (examId) examFor_(t, examId);
   if (!Array.isArray(rows) || !rows.length) throw new Error('İçe aktarılacak soru yok.');
   if (rows.length > 1000) throw new Error('Tek seferde en fazla 1000 soru aktarılabilir.');
   return withLock_(() => {
-    const sh = sheet_(tab);
+    const sh = sheet_(TAB.QUESTIONS);
     const values = sh.getDataRange().getValues();
-    const ids = values.slice(1).map(r => String(r[0]).trim()).filter(Boolean);
     const used = {};
-    ids.forEach(i => { used[i] = true; });
+    values.slice(1).forEach(r => { if (String(r[0]).trim()) used[String(r[0]).trim()] = true; });
     const out = [], added = [], skipped = [];
     rows.forEach((q, i) => {
       const line = (i + 1) + '. satır: ';
@@ -916,25 +875,22 @@ function tApiImportQuestions(code, tab, rows) {
       if (!type) { skipped.push(line + 'tip anlaşılamadı ("' + (q.type || '') + '")'); return; }
       let id = String(q.id || '').trim();
       if (id && used[id]) { skipped.push(line + id + ' kimlikli soru zaten var'); return; }
-      if (!id) id = nextQuestionId_(tab, Object.keys(used));
-      const opts = (q.options || []).slice(0, 5).map(o => String(o == null ? '' : o).trim());
-      while (opts.length < 5) opts.push('');
+      if (!id) id = nextQuestionId_(Object.keys(used));
       let correct = String(q.correct == null ? '' : q.correct).trim();
       if (type === TYPE.MC && correct.length > 1 && !/^[A-Ea-e]\W*$/.test(correct)) {
-        const k = opts.findIndex(o => o && normalize_(o) === normalize_(correct));
+        const k = (q.options || []).findIndex(o => o && normalize_(o) === normalize_(correct));
         if (k >= 0) correct = LETTERS[k];
       }
       if (type === TYPE.TF && tfOf_(correct)) correct = tfOf_(correct);
-      const row = [id, type, String(q.text || '').trim(), String(q.attachment || '').trim()].concat(opts)
-        .concat([correct, String(q.alternatives || '').trim(), Number(q.points) > 0 ? Number(q.points) : 1,
-          String(q.topic || '').trim(), parseBool_(q.active, true)]);
-      const problems = validateQuestionRows_(tab, [row]).map(p => p.replace(/^.*?satır \d+: /, ''));
+      const row = questionRow_(q, id, type, correct, parseBool_(q.active, true), t.code);
+      const problems = validateQuestionRows_(TAB.QUESTIONS, [row]).map(p => p.replace(/^.*?satır \d+: /, ''));
       if (problems.length) { skipped.push(line + problems.join(' ')); return; }
       used[id] = true;
       out.push(row.map(v => safeText_(v)));
       added.push(id);
     });
-    if (out.length) sh.getRange(lastFilledRow_(values) + 1, 1, out.length, 14).setValues(out);
+    if (out.length) sh.getRange(lastFilledRow_(values) + 1, 1, out.length, 17).setValues(out);
+    if (examId) addToExam_(examId, added);
     return { added: added, skipped: skipped };
   });
 }
@@ -945,6 +901,7 @@ function normType_(t) {
   if (/^(cs|coktan|mc|multiple|test)/.test(n)) return TYPE.MC;
   if (/^(dy|dogru|tf|true)/.test(n)) return TYPE.TF;
   if (/^(kisa|kc|short|acik)/.test(n)) return TYPE.SHORT;
+  if (/^(dosya|yukle|file)/.test(n)) return TYPE.FILE;
   return '';
 }
 
@@ -957,146 +914,236 @@ function parseBool_(v, dflt) {
   return dflt;
 }
 
-function tApiSetActive(code, tab, id, active) {
-  assertTab_(findTeacher_(code), tab);
+function tApiSetActive(code, id, active) {
+  assertQuestion_(findTeacher_(code), id);
   return withLock_(() => {
-    const at = findRowById_(sheet_(tab), id);
-    sheet_(tab).getRange(at, 14).setValue(!!active);
+    sheet_(TAB.QUESTIONS).getRange(findRowById_(sheet_(TAB.QUESTIONS), id), 14).setValue(!!active);
     return { ok: true };
   });
 }
 
-function tApiDeleteQuestion(code, tab, id) {
-  assertTab_(findTeacher_(code), tab);
+/** Soruyu bütünüyle siler ve bulunduğu sınavlardan çıkarır. */
+function tApiDeleteQuestion(code, id) {
+  const t = findTeacher_(code);
+  id = String(id).trim();
+  assertQuestion_(t, id);
+  if (readFiles_().some(f => f.qid === id)) throw new Error('Bu soruya dosya teslim edilmiş; silinemez. Bunun yerine sınavdan çıkarın.');
+  const foreign = readExams_().filter(e => e.questions.indexOf(id) >= 0 && !canExam_(t, e));
+  if (foreign.length) throw new Error('Bu soru yetkiniz olmayan bir sınavda da kullanılıyor; silinemez.');
   return withLock_(() => {
-    const sh = sheet_(tab);
+    readExams_().filter(e => e.questions.indexOf(id) >= 0).forEach(e => setExamQuestions_(e.id, e.questions.filter(x => x !== id)));
+    const sh = sheet_(TAB.QUESTIONS);
     sh.deleteRow(findRowById_(sh, id));
     return { ok: true };
   });
 }
 
-function tApiUpload(code, tab, name, mime, b64) {
-  assertTab_(findTeacher_(code), tab);
+function tApiUpload(code, name, mime, b64) {
+  findTeacher_(code);
   const bytes = Utilities.base64Decode(String(b64 || ''));
   if (!bytes.length) throw new Error('Dosya boş.');
   if (bytes.length > MAX_UPLOAD_BYTES) throw new Error('Dosya 20 MB sınırını aşıyor.');
-  const safeName = tab.split(' ')[0] + ' - ' + String(name || 'ek').replace(/[\\/:*?"<>|]/g, '_');
+  const safeName = String(name || 'ek').replace(/[\\/:*?"<>|]/g, '_');
   const file = attachFolder_().createFile(Utilities.newBlob(bytes, mime || 'application/octet-stream', safeName));
-  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
   return { url: file.getUrl(), name: safeName };
 }
 
-function tApiExams(code, tab) {
-  assertTab_(findTeacher_(code), tab);
-  const active = readQuestions_(tab).filter(q => q.active).length;
-  const exams = readExams_().filter(e => e.tab === tab).map(e => ({
-    id: e.id, title: e.title, minutes: e.minutes, count: e.count,
-    open: e.open ? fmtInput_(e.open) : '', close: e.close ? fmtInput_(e.close) : '',
-    active: e.active, shuffleQ: e.shuffleQ, shuffleO: e.shuffleO, desc: e.desc
-  }));
-  return { exams: exams, activeQuestions: active };
+/* ---------- Sınavlar ---------- */
+
+function canExam_(t, e) { return t.admin || e.teachers.indexOf(t.code) >= 0; }
+
+function examFor_(t, id) {
+  const e = readExams_().filter(x => x.id === String(id || '').trim())[0];
+  if (!e || !canExam_(t, e)) throw new Error('Sınav bulunamadı ya da bu sınavda yetkiniz yok.');
+  return e;
 }
 
-function tApiSaveExam(code, tab, x, isNew) {
-  assertTab_(findTeacher_(code), tab);
-  const id = String(x.id || '').trim().toUpperCase().replace(/\s+/g, '-');
-  if (!id) throw new Error('Sınav kodu boş olamaz.');
+function examRow_(id) {
+  const v = sheet_(TAB.EXAMS).getDataRange().getValues();
+  for (let i = 1; i < v.length; i++) if (String(v[i][0]).trim() === id) return i + 1;
+  return -1;
+}
+
+function setExamQuestions_(id, ids) { sheet_(TAB.EXAMS).getRange(examRow_(id), 12).setValue(JSON.stringify(ids)); }
+
+function addToExam_(id, ids) {
+  const e = readExams_().filter(x => x.id === id)[0];
+  setExamQuestions_(id, e.questions.concat(ids.filter(q => e.questions.indexOf(q) < 0)));
+}
+
+function tApiExams(code) {
+  const t = findTeacher_(code);
+  finalizeExpired_();
+  const started = {}, done = {}, pending = {};
+  rows_(TAB.SESSIONS).forEach(r => { const id = String(r[1]).trim(); started[id] = (started[id] || 0) + 1; });
+  rows_(TAB.RESULTS).forEach(r => { const id = String(r[1]).trim(); done[id] = (done[id] || 0) + 1; pending[id] = (pending[id] || 0) + (Number(r[12]) || 0); });
+  const staff = t.admin ? peopleRows_(TAB.TEACHERS, 5).filter(p => p.c !== 'Yönetici').map(p => ({ code: p.code, name: p.name })) : [];
+  return { staff: staff, exams: readExams_().filter(e => canExam_(t, e)).map(e => {
+    const qs = examQuestions_(e);
+    return {
+      id: e.id, title: e.title, minutes: e.minutes, count: e.count,
+      open: e.open ? fmtInput_(e.open) : '', close: e.close ? fmtInput_(e.close) : '',
+      active: e.active, shuffleQ: e.shuffleQ, shuffleO: e.shuffleO, desc: e.desc, rules: e.rules,
+      teachers: t.admin ? e.teachers : [], questions: qs.length, activeQuestions: qs.filter(q => q.active).length,
+      points: qs.filter(q => q.active).reduce((a, q) => a + q.points, 0), files: qs.filter(q => q.type === TYPE.FILE).length,
+      started: started[e.id] || 0, done: done[e.id] || 0, pending: pending[e.id] || 0
+    };
+  }) };
+}
+
+function tApiSaveExam(code, x, isNew) {
+  const t = findTeacher_(code);
+  let id = String(x.id || '').trim().toUpperCase().replace(/\s+/g, '-');
+  if (id && !/^[A-Z0-9ÇĞİÖŞÜ._-]{1,40}$/.test(id)) throw new Error('Sınav kodunda yalnızca harf, rakam, nokta, - ve _ kullanılabilir.');
   if (!String(x.title || '').trim()) throw new Error('Sınav başlığı boş olamaz.');
   const open = parseInput_(x.open), close = parseInput_(x.close);
   if (open && close && open >= close) throw new Error('Açılış zamanı kapanıştan önce olmalı.');
   return withLock_(() => {
+    const exams = readExams_();
+    if (!id && isNew) {
+      // Silinmiş bir sınavın kodu, eski sonuçlar karışmasın diye yeniden verilmez.
+      const used = {};
+      exams.forEach(e => { used[e.id] = true; });
+      [TAB.RESULTS, TAB.SESSIONS].forEach(n => rows_(n).forEach(r => { used[String(r[1]).trim()] = true; }));
+      let n = 1;
+      while (used['SINAV-' + pad_(n, 2)]) n++;
+      id = 'SINAV-' + pad_(n, 2);
+    }
+    const old = exams.filter(e => e.id === id)[0];
+    if (old && isNew) throw new Error(id + ' kodlu bir sınav zaten var. Başka bir kod seçin.');
+    if (!isNew && (!old || !canExam_(t, old))) throw new Error('Sınav bulunamadı. Sayfayı yenileyin.');
+    if (isNew && rows_(TAB.SESSIONS).some(r => String(r[1]).trim() === id)) throw new Error(id + ' koduyla daha önce sınav yapılmış. Başka bir kod seçin.');
     const sh = sheet_(TAB.EXAMS);
-    const values = sh.getDataRange().getValues();
-    let at = -1;
-    for (let i = 1; i < values.length; i++) if (String(values[i][0]).trim() === id) { at = i + 1; break; }
-    if (at > 0 && isNew) throw new Error(id + ' kodlu bir sınav zaten var. Başka bir kod seçin.');
-    if (at > 0 && String(values[at - 1][2]).trim() !== tab) throw new Error(id + ' kodu başka bir modülün sınavı.');
-    if (at < 0 && !isNew) throw new Error('Sınav bulunamadı. Sayfayı yenileyin.');
-    if (at < 0) at = lastFilledRow_(values) + 1;
-    sh.getRange(at, 1, 1, 11).setValues([[id, String(x.title).trim(), tab,
+    const at = old ? examRow_(id) : lastFilledRow_(sh.getDataRange().getValues()) + 1;
+    let teachers = old ? old.teachers : (t.admin ? [] : [t.code]);
+    if (t.admin && Array.isArray(x.teachers)) teachers = x.teachers.map(normCode_);
+    sh.getRange(at, 1, 1, 14).setValues([[id, safeText_(String(x.title).trim()), '',
       Number(x.minutes) > 0 ? Number(x.minutes) : 30, Number(x.count) > 0 ? Math.floor(Number(x.count)) : '',
-      open || '', close || '', !!x.active, !!x.shuffleQ, !!x.shuffleO, String(x.desc || '')]]);
+      open || '', close || '', !!x.active, !!x.shuffleQ, !!x.shuffleO, safeText_(String(x.desc || '')),
+      JSON.stringify(old ? old.questions : []), teachers.join(', '), safeText_(String(x.rules || '').trim())]]);
     return { id: id };
   });
 }
 
-function tApiDeleteExam(code, tab, id) {
-  assertTab_(findTeacher_(code), tab);
+/** Sınavın soru listesini ve sırasını belirler. Sınava başlamış öğrencilerin soruları değişmez. */
+function tApiSetExamQuestions(code, examId, ids) {
+  const t = findTeacher_(code);
+  const e = examFor_(t, examId);
+  if (!Array.isArray(ids)) throw new Error('Geçersiz soru listesi.');
+  const ok = {};
+  visibleQuestions_(t).forEach(q => { ok[q.id] = true; });
+  const list = ids.map(String).filter((x, i, a) => a.indexOf(x) === i);
+  list.forEach(id => { if (!ok[id]) throw new Error(id + ' kimlikli soru bulunamadı ya da yetkiniz yok.'); });
+  return withLock_(() => { setExamQuestions_(e.id, list); return { ok: true, n: list.length }; });
+}
+
+function tApiDeleteExam(code, id) {
+  const e = examFor_(findTeacher_(code), id);
+  if (readFiles_().some(f => f.exam === e.id)) throw new Error('Bu sınava dosya teslim edilmiş; silinemez. Listeden kaldırmak için "Aktif" işaretini kaldırın.');
+  if (rows_(TAB.SESSIONS).some(r => String(r[1]).trim() === e.id && String(r[6]).trim() === 'Devam' && Date.now() <= new Date(r[3]).getTime() + GRACE_MS))
+    throw new Error('Şu anda bu sınavda olan öğrenciler var; silinemez.');
+  return withLock_(() => { sheet_(TAB.EXAMS).deleteRow(examRow_(e.id)); return { ok: true }; });
+}
+
+/* ---------- Teslimler ve sonuçlar ---------- */
+
+/** Dosya sorularının öğrenci bazında teslim ve puan durumu. */
+function tApiSubmissions(code, examId) {
+  const e = examFor_(findTeacher_(code), examId);
+  finalizeExpired_();
+  const files = readFiles_().filter(f => f.exam === e.id);
+  const last = {};
+  files.forEach(f => { const k = f.code + '|' + f.qid; if (!last[k] || f.version > last[k].version) last[k] = f; });
+  const valid = Object.keys(last).map(k => last[k]);
+  const bySha = {};
+  valid.forEach(f => { (bySha[f.sha] = bySha[f.sha] || []).push(f); });
+  const qmap = indexBy_(readQuestions_(), 'id'), names = {}, order = indexBy_(examQuestions_(e), 'id');
+  peopleRows_(TAB.STUDENTS, 5).forEach(p => { names[p.code] = p; });
+  const out = [], grades = {}, maxes = {};
+  rows_(TAB.GRADES).forEach(r => { if (String(r[0]) === e.id) grades[normCode_(r[1]) + '|' + r[2]] = { points: Number(r[3]) || 0, note: String(r[4] || ''), by: String(r[5] || '') }; });
+  rows_(TAB.ANSWERS).forEach(r => { if (String(r[1]) === e.id && Number(r[9]) > 0) maxes[normCode_(r[2]) + '|' + r[4]] = Number(r[9]); });
+  rows_(TAB.SESSIONS).filter(r => String(r[1]).trim() === e.id).forEach(r => {
+    const c = normCode_(r[0]), open = String(r[6]).trim() === 'Devam';
+    let plan = [];
+    try { plan = JSON.parse(r[4] || '[]'); } catch (x) {}
+    plan.forEach(p => {
+      const q = qmap[p.id];
+      if (!q || q.type !== TYPE.FILE) return;
+      const f = last[c + '|' + p.id], g = grades[c + '|' + p.id];
+      out.push({ code: c, name: names[c] ? names[c].name : (f ? f.student : c), no: names[c] ? Number(names[c].e) || 0 : (f ? f.no : 0),
+        qid: p.id, qno: p.n || (order[p.id] ? order[p.id].no : 0), max: maxes[c + '|' + p.id] || q.points, text: q.text, open: open,
+        file: f ? Object.assign(publicFile_(f), { id: f.id, sha: f.sha,
+          same: bySha[f.sha].filter(x => x.code !== c).map(x => x.student).filter((x, i, a) => a.indexOf(x) === i) }) : null,
+        points: g ? g.points : null, note: g ? g.note : '', by: g ? g.by : '' });
+    });
+  });
+  return { exam: { id: e.id, title: e.title }, rows: out, bytes: valid.reduce((a, f) => a + f.size, 0), count: valid.length };
+}
+
+/** Sorunun, öğrencinin teslim ettiği andaki tam puanı. */
+function maxPoints_(examId, code, q) {
+  const r = rows_(TAB.ANSWERS).filter(a => String(a[1]) === examId && normCode_(a[2]) === code && String(a[4]) === q.id)[0];
+  return r && Number(r[9]) > 0 ? Number(r[9]) : q.points;
+}
+
+/** points boşsa puan geri alınır. */
+function tApiGrade(code, examId, studentCode, qid, points, note) {
+  const t = findTeacher_(code);
+  const e = examFor_(t, examId);
+  const c = normCode_(studentCode);
+  const s = findSession_(c, e.id);
+  if (!s) throw new Error('Öğrencinin bu sınavda oturumu yok.');
+  if (s.status === 'Devam') throw new Error('Öğrenci sınavı henüz teslim etmedi.');
+  const q = readQuestions_().filter(x => x.id === String(qid))[0];
+  if (!q || q.type !== TYPE.FILE || !s.plan.some(p => p.id === q.id)) throw new Error('Soru bulunamadı.');
+  const empty = points === null || points === undefined || String(points).trim() === '';
+  const p = Number(String(points).replace(',', '.')), max = maxPoints_(e.id, c, q);
+  if (!empty && !(p >= 0 && p <= max)) throw new Error('Puan 0 ile ' + max + ' arasında olmalı.');
   return withLock_(() => {
-    const sh = sheet_(TAB.EXAMS);
+    const sh = sheet_(TAB.GRADES);
     const v = sh.getDataRange().getValues();
-    for (let i = 1; i < v.length; i++) {
-      if (String(v[i][0]).trim() === String(id).trim()) {
-        if (String(v[i][2]).trim() !== tab) throw new Error('Bu sınav başka bir modüle ait.');
-        sh.deleteRow(i + 1);
-        return { ok: true };
-      }
-    }
-    throw new Error('Sınav bulunamadı.');
+    let at = -1;
+    for (let i = 1; i < v.length; i++) if (String(v[i][0]) === e.id && normCode_(v[i][1]) === c && String(v[i][2]) === q.id) { at = i + 1; break; }
+    if (empty) { if (at > 0) sh.deleteRow(at); }
+    else sh.getRange(at > 0 ? at : v.length + 1, 1, 1, 7).setValues([[e.id, c, q.id, p, safeText_(String(note || '').slice(0, 1000)), safeText_(t.name), new Date()]]);
+    refreshResult_(e.id, c);
+    return { ok: true };
   });
 }
 
-function tApiResults(code, tab) {
-  assertTab_(findTeacher_(code), tab);
+function tApiResults(code) {
+  const t = findTeacher_(code);
+  finalizeExpired_();
   const ids = {};
-  readExams_().filter(e => e.tab === tab).forEach(e => { ids[e.id] = e.title; });
-  const results = rows_(TAB.RESULTS).filter(r => ids[String(r[1]).trim()]).map(r => ({
-    at: isDate_(r[0]) ? fmtDate_(r[0]) : String(r[0]), exam: String(r[1]), code: String(r[2]), name: String(r[3]),
-    score: Number(r[4]) || 0, total: Number(r[5]) || 0, right: Number(r[7]) || 0, wrong: Number(r[8]) || 0,
-    blank: Number(r[9]) || 0, minutes: Number(r[10]) || 0, how: String(r[11])
-  }));
-  const qtext = {};
-  readQuestions_(tab).forEach(q => { qtext[q.id] = q.text; });
-  const stats = {};
-  rows_(TAB.ANSWERS).filter(r => String(r[3]).trim() === tab).forEach(r => {
-    const id = String(r[4]).trim();
-    if (!qtext[id]) return;   // silinmiş soruların eski cevapları istatistikte gösterilmez
-    const s = stats[id] || (stats[id] = { id: id, text: qtext[id], n: 0, right: 0 });
-    s.n++; s.right += Number(r[7]) === 1 ? 1 : 0;
-  });
-  const qstats = Object.keys(stats).map(k => stats[k]).sort((a, b) => a.right / a.n - b.right / b.n);
-  return { exams: ids, results: results, questions: qstats };
+  readExams_().filter(e => canExam_(t, e)).forEach(e => { ids[e.id] = e.title; });
+  return { exams: ids, results: rows_(TAB.RESULTS).filter(r => ids[String(r[1]).trim()]).map(resultRow_), questions: questionStats_(ids) };
+}
+
+/** server.js indirme bağlantısı üretirken kullanır. Seçilen teslimlerin geçerli dosyaları. */
+function downloadList_(code, examId, fileId, qid) {
+  const e = examFor_(findTeacher_(code), examId);
+  const last = {};
+  readFiles_().filter(f => f.exam === e.id).forEach(f => { const k = f.code + '|' + f.qid; if (!last[k] || f.version > last[k].version) last[k] = f; });
+  return Object.keys(last).map(k => last[k]).filter(f => (!fileId || f.id === fileId) && (!qid || f.qid === qid))
+    .sort((a, b) => a.qno - b.qno || a.name.localeCompare(b.name)).map(f => Object.assign({}, f, { at: fmtDate_(f.at) }));
 }
 
 function findTeacher_(code) {
   const c = String(code || '').trim().toUpperCase();
   if (!c) throw new Error('Giriş kodunu girin.');
-  let r;
-  try { r = rows_(TAB.TEACHERS).filter(x => String(x[0]).trim().toUpperCase() === c)[0]; }
-  catch (e) { throw new Error('Eğitmenler sekmesi bulunamadı.'); }
+  const r = rows_(TAB.TEACHERS).filter(x => String(x[0]).trim().toUpperCase() === c)[0];
   if (!r) throw new Error('Bu giriş kodu bulunamadı.');
-  const all = questionTabs_();
-  const admin = String(r[2] || '').trim() === 'Yönetici';
-  const tabs = admin ? all : String(r[3] || '').split(/[,;]/).map(s => s.trim()).filter(s => all.indexOf(s) >= 0);
-  return { code: c, name: String(r[1] || '').trim() || c, tabs: tabs, admin: admin };
+  return { code: c, name: String(r[1] || '').trim() || c, admin: String(r[2] || '').trim() === 'Yönetici' };
 }
 
-function assertTab_(t, tab) {
-  if (t.tabs.indexOf(String(tab)) < 0) throw new Error('Bu modül sekmesinde yetkiniz yok.');
-}
-
-function questionTabs_() {
-  const key = n => { const m = n.match(MODULE_RE); return m ? Number(m[1]) : 1000; };
-  return ss_().getSheets()
-    .filter(sh => String(sh.getRange(1, 1).getValue()).trim() === Q_HEADER)
-    .map((sh, i) => ({ n: sh.getName(), i: i }))
-    .sort((a, b) => key(a.n) - key(b.n) || a.i - b.i)
-    .map(x => x.n);
-}
-
-function nextQuestionId_(tab, ids) {
-  let prefix = '', max = 0;
-  // Silinmiş soruların kimlikleri, eski cevaplar yeni soruya karışmasın diye yeniden verilmez.
-  try {
-    rows_(TAB.ANSWERS).forEach(r => { if (String(r[3]).trim() === tab) ids = ids.concat([String(r[4]).trim()]); });
-  } catch (e) {}
-  ids.forEach(id => {
-    const m = id.match(/^(.*?)(\d+)$/);
-    if (m && Number(m[2]) >= max) { max = Number(m[2]); prefix = m[1]; }
+/** Silinmiş soruların kimlikleri, eski cevaplar yeni soruya karışmasın diye yeniden verilmez. */
+function nextQuestionId_(ids) {
+  let max = 0;
+  ids.concat(rows_(TAB.ANSWERS).map(r => String(r[4]).trim())).forEach(id => {
+    const m = id.match(/^SR-(\d+)$/);
+    if (m) max = Math.max(max, Number(m[1]));
   });
-  if (!prefix) prefix = tab.split(' ')[0].toUpperCase() + '-';
-  const n = max + 1;
-  return prefix + (n < 10 ? '0' + n : String(n));
+  return 'SR-' + pad_(max + 1, 3);
 }
 
 function findRowById_(sh, id) {

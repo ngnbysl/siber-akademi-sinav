@@ -124,6 +124,21 @@
   .ok { color: var(--ok); font-weight: 600; }
   .mods { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
   .mods label { display: flex; gap: 6px; align-items: center; font-size: 14px; }
+  .qnum { display: inline-flex; align-items: center; justify-content: center; min-width: 34px; height: 34px; border-radius: 8px; background: var(--navy); color: #fff; font-weight: 700; }
+  .q .sub { font-size: 11px; color: var(--muted); font-weight: 400; margin-top: 4px; }
+  .crumb { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+  .crumb h2 { margin: 0; font-size: 20px; }
+  .exam h3 button { background: none; border: 0; padding: 0; font: inherit; color: var(--navy); text-align: left; }
+  .exam h3 button:hover { text-decoration: underline; }
+  .note { background: #FFF7E6; border: 1px solid #F0D9A8; border-radius: 8px; padding: 10px 14px; margin-bottom: 14px; font-size: 14px; }
+  .pick { max-height: 50vh; overflow: auto; border: 1px solid var(--line); border-radius: 8px; margin-top: 10px; }
+  .pick label { display: flex; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--line); align-items: flex-start; cursor: pointer; }
+  .pick label:last-child { border-bottom: 0; }
+  .pick input { margin-top: 4px; }
+  .gr { display: flex; gap: 6px; align-items: center; }
+  .gr input.p { width: 74px; padding: 5px 8px; } .gr input.c { width: 170px; padding: 5px 8px; }
+  .dup { color: var(--danger); font-size: 12px; font-weight: 600; }
+  .pend { color: var(--warn); font-weight: 600; }
   @media (max-width: 720px) {
     .q { grid-template-columns: 1fr; } .tiles { grid-template-columns: 1fr 1fr; }
     .row2, .row3 { grid-template-columns: 1fr; } header select, .toolbar input, .toolbar select { min-width: 0; width: 100%; }
@@ -155,59 +170,74 @@
     <img src="/img/logo.png" alt="">
     <span class="title">Yönetim Paneli</span> <span id="role" class="rolepill"></span>
     <span class="sp"></span>
-    <select id="tabSel" aria-label="Modül"></select>
     <span id="who" class="muted" style="color:rgba(255,255,255,.8)"></span>
     <button id="logout" class="small">Çıkış</button>
   </div></header>
   <div class="tabs" style="background:#fff">
-    <button data-v="questions" class="on">Sorular</button>
-    <button data-v="exams">Sınavlar</button>
+    <button data-v="exams" class="on">Sınavlar</button>
+    <button data-v="questions">Soru havuzu</button>
+    <button data-v="subs">Teslimler ve puanlama</button>
     <button data-v="results">Sonuçlar ve İstatistikler</button>
     <button data-v="overview" id="overviewTab" class="hidden">Genel Bakış ve Notlar</button>
     <button data-v="people" id="peopleTab" class="hidden">Kişiler</button>
-    <button data-v="modules" id="modulesTab" class="hidden">Modüller</button>
   </div>
   <main>
-    <div id="v-questions">
+    <div id="v-exams">
+      <div id="eListBox">
+        <div class="toolbar"><button class="primary" id="newE">+ Sınav oluştur</button><span class="sp"></span><span id="eInfo" class="muted"></span></div>
+        <div class="card" id="eList"></div>
+      </div>
+      <div id="eDetail" class="hidden">
+        <div class="crumb"><button id="eBack">← Sınavlar</button><h2 id="dTitle"></h2><span id="dState" class="pill"></span>
+          <span class="sp" style="flex:1"></span><button id="dEdit">Sınav ayarları</button></div>
+        <div class="muted" id="dMeta" style="margin:-6px 0 14px"></div>
+        <div class="note hidden" id="dNote"></div>
+        <div class="toolbar">
+          <button class="primary" id="dNewQ">+ Yeni soru ekle</button>
+          <button id="dPick">Havuzdan soru seç</button>
+          <button id="dImp">Excel / CSV'den içe aktar</button>
+        </div>
+        <div class="card" id="dList"></div>
+      </div>
+    </div>
+    <div id="v-questions" class="hidden">
       <div class="toolbar">
         <button class="primary" id="newQ">+ Yeni soru</button>
         <button id="impQ">Excel / CSV'den içe aktar</button>
         <button id="guideQ">Soru ve puanlama kılavuzu</button>
-        <input id="qSearch" placeholder="Soru, ID veya konu ara">
+        <input id="qSearch" placeholder="Soru, ID, konu veya sınav ara">
         <span class="sp"></span>
         <span id="qCount" class="muted"></span>
       </div>
       <div class="card" id="qList"></div>
     </div>
-    <div id="v-exams" class="hidden">
+    <div id="v-subs" class="hidden">
       <div class="toolbar">
-        <button class="primary" id="newE">+ Yeni sınav</button>
+        <select id="bExam" aria-label="Sınav"></select>
+        <select id="bQ" aria-label="Soru"></select>
+        <select id="bF" aria-label="Durum"><option value="">Tüm durumlar</option><option value="wait">Puan bekleyen</option><option value="none">Dosya yüklemeyen</option><option value="done">Puanlanan</option><option value="dup">Aynı dosyayı teslim eden</option></select>
         <span class="sp"></span>
-        <span id="eInfo" class="muted"></span>
+        <button id="bZip">Tümünü ZIP indir</button>
+        <button id="bRef">Yenile</button>
       </div>
-      <div class="card" id="eList"></div>
+      <div class="tiles" id="bTiles"></div>
+      <div class="card" style="overflow-x:auto"><table id="bList"></table></div>
     </div>
     <div id="v-overview" class="hidden">
       <div class="toolbar">
-        <span class="muted">Tüm modüllerin sonuçları. Modül notu, öğrencinin o modülde en son teslim ettiği sınavın yüzdesidir.</span>
+        <span class="muted">Bütün sınavların sonuçları. Dosya soruları puanlanana kadar not kesin değildir.</span>
         <span class="sp"></span>
         <button class="primary" id="oXlsx">Excel olarak indir</button>
         <button id="oRefresh">Yenile</button>
       </div>
       <div class="tiles" id="oTiles"></div>
-      <div class="sec-h"><h2>Modül özeti</h2></div>
+      <div class="sec-h"><h2>Sınav özeti</h2></div>
       <div class="card" style="overflow-x:auto"><table id="oMods"></table></div>
       <div class="sec-h" style="margin-top:22px"><h2>Notlar</h2><span id="oCount" class="muted"></span><span class="sp"></span>
         <input id="oSearch" placeholder="Ad, kod veya açıklama ara" style="width:auto;min-width:220px"></div>
       <div class="card" style="overflow-x:auto"><table id="oGrades"></table></div>
-      <div class="sec-h" style="margin-top:22px"><h2>En çok zorlanılan sorular</h2><span class="muted">(tüm modüller, en düşük başarı ilk 15)</span></div>
+      <div class="sec-h" style="margin-top:22px"><h2>En çok zorlanılan sorular</h2><span class="muted">(otomatik puanlananlar, en düşük başarı ilk 15)</span></div>
       <div class="card" style="overflow-x:auto"><table id="oQs"></table></div>
-    </div>
-    <div id="v-modules" class="hidden">
-      <div class="sec-h"><h2>Modüller</h2><span id="mCount" class="muted"></span><span class="sp"></span>
-        <button class="primary" id="newM">+ Modül ekle</button></div>
-      <div class="hint" style="margin:-4px 0 10px">Her modül tablodaki ayrı bir soru sekmesidir. Yalnızca içinde soru ve sınav olmayan modül silinebilir.</div>
-      <div class="card" style="overflow-x:auto"><table id="mList"></table></div>
     </div>
     <div id="v-people" class="hidden">
       <div class="grid2">
@@ -236,7 +266,7 @@
       <div class="tiles" id="tiles"></div>
       <h2 class="sec">Öğrenciler</h2>
       <div class="card" style="overflow-x:auto"><table id="rTable"></table></div>
-      <h2 class="sec">Soru analizi <span class="muted" style="font-weight:400">(en zor sorular üstte, tüm sınavlar)</span></h2>
+      <h2 class="sec">Soru analizi <span class="muted" style="font-weight:400">(otomatik puanlanan sorular, en zorlar üstte)</span></h2>
       <div class="card" style="overflow-x:auto"><table id="sTable"></table></div>
     </div>
   </main>
@@ -249,12 +279,20 @@
     <div class="row3">
       <div><label class="f" for="fId">Soru ID</label><input id="fId" placeholder="Boş bırakılırsa otomatik"></div>
       <div><label class="f" for="fType">Tip</label>
-        <select id="fType"><option>Çoktan seçmeli</option><option>Doğru/Yanlış</option><option>Kısa cevap</option></select></div>
+        <select id="fType"><option>Çoktan seçmeli</option><option>Doğru/Yanlış</option><option>Kısa cevap</option><option>Dosya yükleme</option></select></div>
       <div><label class="f" for="fPoints">Puan <button type="button" class="linkbtn" id="guideQ2">Nasıl verilir?</button></label><input id="fPoints" type="number" min="1" step="1" value="10"></div>
     </div>
     <label class="f" for="fText">Soru metni</label>
     <textarea id="fText" rows="4" placeholder="Soruyu yazın. Komut çıktısı gibi çok satırlı metinler aynen görünür."></textarea>
 
+    <label class="f" for="fInstr">Talimatlar (öğrenci soruyu açınca görür)</label>
+    <textarea id="fInstr" rows="3" placeholder="Örnek: Ekteki pcap dosyasını Wireshark ile inceleyin. Bulgularınızı en fazla iki sayfalık PDF olarak yükleyin."></textarea>
+
+    <div id="boxFile" class="hidden">
+      <label class="f" for="fTypes">Kabul edilen dosya türleri</label>
+      <input id="fTypes" placeholder="pdf, docx, zip, pcap">
+      <div class="hint">Virgülle ayırın. Dosya başına en fazla 20 MB. Dosyanın adını sistem verir (örnek: S03_Ayse-Yilmaz_K0147_v1.pdf) ve öğrenciyle ilişkilendirir. Bu soruları siz puanlarsınız.</div>
+    </div>
     <div id="boxMC">
       <label class="f">Şıklar <span class="muted" style="font-weight:400">(doğru şıkkı soldan işaretleyin, en az 2 şık)</span></label>
       <div id="opts"></div>
@@ -274,13 +312,13 @@
       <div class="hint">Alternatifleri | ile ayırın. Büyük/küçük harf, boşluk ve Türkçe karakter farkı önemsenmez. Düzenli ifade için en sona re: ile yazın (örnek: re:arp\s*(spoof|poison)).</div>
     </div>
 
-    <label class="f" for="fAttach">Ek dosya</label>
+    <label class="f" for="fAttach">Ek dosya (öğrenci indirir)</label>
     <div class="upload">
-      <input id="fAttach" placeholder="Drive linki ya da dosya yükleyin">
+      <input id="fAttach" placeholder="Bağlantı yapıştırın ya da dosya yükleyin">
       <button id="upBtn" type="button">Dosya yükle</button>
       <input id="upFile" type="file" class="hidden">
     </div>
-    <div class="hint" id="upHint">Pcap, görsel, PDF veya log dosyası (en fazla 20 MB). Yüklenen dosya Drive'a kaydedilir ve öğrenciler için linkle açılır.</div>
+    <div class="hint" id="upHint">Pcap, görsel, PDF veya log dosyası (en fazla 20 MB). Öğrenciler linkle açar.</div>
 
     <div class="row2">
       <div><label class="f" for="fTopic">Konu</label><input id="fTopic" placeholder="Örnek: Subnetting"></div>
@@ -294,28 +332,42 @@
 <!-- Sınav formu -->
 <div id="eModal" class="modal hidden" role="dialog" aria-modal="true">
   <div class="card">
-    <h2 id="emTitle">Yeni sınav</h2>
+    <h2 id="emTitle">Sınav oluştur</h2>
+    <label class="f" for="eTitle">Sınav adı (öğrenci görür)</label><input id="eTitle">
     <div class="row2">
-      <div><label class="f" for="eId">Sınav kodu</label><input id="eId" placeholder="Örnek: M02-FINAL"></div>
-      <div><label class="f" for="eTitle">Başlık (öğrenci görür)</label><input id="eTitle"></div>
-    </div>
-    <div class="row2">
-      <div><label class="f" for="eMin">Süre (dakika)</label><input id="eMin" type="number" min="1" value="30"></div>
-      <div><label class="f" for="eCount">Her öğrenciye soru sayısı</label><input id="eCount" type="number" min="1" placeholder="Boş: tüm aktif sorular"><div class="hint" id="poolHint"></div></div>
+      <div><label class="f" for="eMin">Süre (dakika)</label><input id="eMin" type="number" min="1" value="60"></div>
+      <div><label class="f" for="eId">Sınav kodu</label><input id="eId" placeholder="Boş bırakılırsa otomatik"></div>
     </div>
     <div class="row2">
       <div><label class="f" for="eOpen">Açılış (isteğe bağlı)</label><input id="eOpen" type="datetime-local"></div>
       <div><label class="f" for="eClose">Kapanış (isteğe bağlı)</label><input id="eClose" type="datetime-local"></div>
     </div>
+    <label class="f" for="eRules">Sınav kuralları (öğrenci başlamadan önce okuyup kabul eder)</label>
+    <textarea id="eRules" rows="7"></textarea>
+    <label class="f" for="eDesc">Kısa açıklama (sınav listesinde görünür, isteğe bağlı)</label>
+    <input id="eDesc">
     <div class="checks">
-      <label><input id="eActive" type="checkbox" checked> Aktif</label>
-      <label><input id="eShQ" type="checkbox" checked> Soruları karıştır</label>
-      <label><input id="eShO" type="checkbox" checked> Şıkları karıştır</label>
+      <label><input id="eActive" type="checkbox"> Aktif (öğrenciler görsün)</label>
+      <label><input id="eShQ" type="checkbox"> Soruları karıştır</label>
+      <label><input id="eShO" type="checkbox"> Çoktan seçmelide şıkları karıştır</label>
     </div>
-    <label class="f" for="eDesc">Açıklama (öğrenci görür)</label>
-    <textarea id="eDesc" rows="2"></textarea>
+    <label class="f" for="eCount">Her öğrenciye gelecek soru sayısı</label>
+    <input id="eCount" type="number" min="1" placeholder="Boş: sınavdaki bütün sorular">
+    <div id="eStaffBox"><label class="f">Bu sınavı yönetecek eğitmenler</label><div class="mods" id="eStaff"></div></div>
     <div id="eErr" class="error"></div>
     <div class="actions"><button id="eCancel">Vazgeç</button><button id="eSave" class="primary">Kaydet</button></div>
+  </div>
+</div>
+
+<!-- Havuzdan seçme -->
+<div id="kModal" class="modal hidden" role="dialog" aria-modal="true">
+  <div class="card">
+    <h2>Havuzdan soru seç</h2>
+    <p class="muted" style="margin:4px 0 12px">İşaretledikleriniz sınavın sonuna eklenir. Sonra sırasını değiştirebilirsiniz.</p>
+    <input id="kSearch" placeholder="Soru, ID, konu veya sınav ara">
+    <div class="pick" id="kList"></div>
+    <div id="kErr" class="error"></div>
+    <div class="actions"><button id="kCancel">Vazgeç</button><button id="kSave" class="primary">Sınava ekle</button></div>
   </div>
 </div>
 
@@ -336,10 +388,10 @@
 <div id="gModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="gTitle">
   <div class="card guide">
     <h2 id="gTitle">Soru ve puanlama kılavuzu</h2>
-    <p class="muted" style="margin-top:0">Soru eklerken ve puan verirken bu kurallara göre çalışın. Sistem cevapları otomatik puanlar; elle düzeltme yoktur.</p>
+    <p class="muted" style="margin-top:0">Soru eklerken ve puan verirken bu kurallara göre çalışın. Çoktan seçmeli, doğru/yanlış ve kısa cevap sorularını sistem puanlar. Dosya yükleme sorularını siz puanlarsınız.</p>
 
     <h3>1. Not nasıl hesaplanır?</h3>
-    <p>Her soru yalnızca <b>tam puan</b> ya da <b>0</b> alır. Kısmi puan ve yanlış cevaba eksi puan yoktur; boş bırakılan soru 0 sayılır.</p>
+    <p>Otomatik puanlanan her soru yalnızca <b>tam puan</b> ya da <b>0</b> alır. Dosya yükleme sorusuna 0 ile tam puan arasında istediğiniz puanı verirsiniz. Kısmi puan ve yanlış cevaba eksi puan yoktur; boş bırakılan soru 0 sayılır.</p>
     <p>Öğrencinin notu yüzdedir: <b>aldığı puan ÷ kendisine gelen soruların toplam puanı × 100</b>.</p>
     <div class="ex">Örnek: Öğrenciye 10, 10, 5 ve 15 puanlık dört soru geldi (toplam 40). İlk iki soruyu ve son soruyu doğru yaptı: 10 + 10 + 15 = 35. Notu 35 ÷ 40 = <b>%87,5</b>.</div>
 
@@ -351,7 +403,7 @@
     </ul>
 
     <h3>3. Rastgele soru seçimi ve adalet</h3>
-    <p>Sınavda "her öğrenciye N soru" ayarlıysa her öğrenciye havuzdan farklı sorular gelir. Notlar yüzde olduğu için karşılaştırılabilir, ama havuz dengesizse şans etkisi artar.</p>
+    <p>Sınavda "her öğrenciye N soru" ayarlıysa her öğrenciye sınava eklediğiniz sorulardan farklı sorular gelir. Notlar yüzde olduğu için karşılaştırılabilir, ama havuz dengesizse şans etkisi artar.</p>
     <ul>
       <li>En adil yol: aynı sınavdaki bütün sorulara <b>aynı puanı</b> vermek.</li>
       <li>Farklı puan kullanacaksanız her zorluk düzeyinden yeterince soru yazın. Havuzda tek bir 20 puanlık soru varsa, ona denk gelen öğrencinin notu o tek soruya çok bağlı olur.</li>
@@ -374,7 +426,12 @@
       <li>Çok farklı yazımlar mümkünse en sona düzenli ifade ekleyebilirsiniz: <code>re:arp\s*(spoof|poison)</code>.</li>
     </ul>
     <div class="ex">Örnek: "192.168.10.77/27 adresinin ağ adresi nedir?" Doğru cevap: <code>192.168.10.64</code>, diğer kabul edilen: <code>192.168.10.64/27</code>.</div>
-    <p>Uzun açıklama isteyen sorular otomatik puanlanamaz. Bunun yerine bir çıktıyı veya senaryoyu yorumlatıp cevabı tek bir değere indirin.</p>
+    <p><b>Dosya yükleme:</b> Rapor, pcap, yapılandırma ya da ekran görüntüsü isteyen uygulamalı sorular için kullanın.</p>
+    <ul>
+      <li>Ne teslim edileceğini, biçimini ve değerlendirme ölçütlerini "Talimatlar" alanına yazın.</li>
+      <li>Öğrenci süre bitene kadar dosyasını değiştirebilir, son dosya geçerlidir. Dosyanın adını sistem verir.</li>
+      <li>Puanlamayı "Teslimler ve puanlama" sekmesinden yapın. Puanlanana kadar öğrencinin notu kesinleşmez.</li>
+    </ul>
 
     <h3>5. İyi soru yazmak</h3>
     <ul>
@@ -388,7 +445,7 @@
     <h3>6. Ek dosyalar</h3>
     <ul>
       <li>Dosya başına en fazla 20 MB. Pcap, görsel, PDF ve log dosyaları uygundur.</li>
-      <li>Yüklenen dosyayı linki olan herkes görebilir. Gerçek şifre, kişisel veri ya da gizli kurum bilgisi koymayın.</li>
+      <li>Soruya eklediğiniz dosyayı linki olan herkes görebilir. Öğrencilerin teslim ettiği dosyaları ise yalnızca yetkili eğitmenler indirebilir. Gerçek şifre, kişisel veri ya da gizli kurum bilgisi koymayın.</li>
     </ul>
 
     <h3>7. Sınav öncesi ve sırasında</h3>
@@ -396,24 +453,10 @@
       <li>Sınav, teslim anında sorunun <b>o anki hâline</b> göre puanlanır. Sınav sürerken doğru cevabı ya da puanı değiştirmeyin; değişiklikleri sınavdan önce yapın.</li>
       <li>Teslim edilmiş sınavların puanı sonradan değişmez.</li>
       <li>Pasif yaptığınız soru yeni başlayan sınavlara gelmez. Silinen soru, o sırada sınavda olanlar için puanlanmaz.</li>
-      <li>Aktif soru sayısı, sınavdaki soru sayısından az olmamalı.</li>
+      <li>Bir soruyu birden çok sınavda kullanabilirsiniz. Soruyu düzenlerseniz kullanıldığı bütün sınavlarda değişir.</li>
       <li>Sınavdan önce yöneticiden bir deneme öğrenci kodu isteyip sınavı kendiniz çözün.</li>
     </ul>
     <div class="actions"><button id="gClose" class="primary">Kapat</button></div>
-  </div>
-</div>
-
-<div id="mModal" class="modal sm hidden" role="dialog" aria-modal="true">
-  <div class="card">
-    <h2 id="mmTitle">Modül ekle</h2>
-    <div class="row2" style="grid-template-columns:110px 1fr">
-      <div><label class="f" for="mNo">Numara</label><input id="mNo" type="number" min="1" max="99"></div>
-      <div><label class="f" for="mName">Modül adı</label><input id="mName" maxlength="80" placeholder="Örnek: Bulut Güvenliği"></div>
-    </div>
-    <div class="hint" id="mPrev"></div>
-    <div class="hint" id="mNote"></div>
-    <div id="mErr" class="error"></div>
-    <div class="actions"><button id="mCancel">Vazgeç</button><button id="mSave" class="primary">Kaydet</button></div>
   </div>
 </div>
 
@@ -423,7 +466,6 @@
     <label class="f" for="tName">Ad Soyad</label><input id="tName">
     <label class="f" for="tRole">Rol</label>
     <select id="tRole"><option>Eğitmen</option><option>Yönetici</option></select>
-    <div id="tModsBox"><label class="f">Modüller (eğitmen yalnızca bunları görür)</label><div class="mods" id="tMods"></div></div>
     <div class="hint" id="tRoleHint"></div>
     <label class="f" for="tNote">Açıklama (isteğe bağlı)</label><input id="tNote">
     <div id="tErr" class="error"></div>
@@ -494,7 +536,7 @@ async function callApi(fn, args, attempt) {
   return data.r;
 }
 const $ = id => document.getElementById(id);
-const T = { code: '', tab: '', view: 'questions', questions: [], exams: [], pool: 0, results: null, editing: null, editingExam: null };
+const T = { code: '', view: 'exams', questions: [], exams: [], staff: [], exam: null, qs: [], subs: null, results: null, editing: null, editingExam: null };
 const busy = on => $('loading').classList.toggle('hidden', !on);
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.remove('hidden'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.add('hidden'), 2800); }
 function el(tag, attrs, kids) {
@@ -525,14 +567,12 @@ $('loginForm').addEventListener('submit', async ev => {
   busy(true);
   try {
     const d = await call('tApiLogin', code);
-    if (!d.tabs.length && !d.admin) throw new Error('Size atanmış bir modül yok. Yöneticiye başvurun.');
     T.code = d.code; T.admin = !!d.admin;
     $('who').textContent = d.name;
     $('role').textContent = d.admin ? 'Yönetici' : 'Eğitmen';
     $('peopleTab').classList.toggle('hidden', !d.admin);
-    $('modulesTab').classList.toggle('hidden', !d.admin);
     $('overviewTab').classList.toggle('hidden', !d.admin);
-    fillTabs(d.tabs, null);
+    T.exam = null; setView('exams');
     document.body.classList.remove('themed');
     $('login').classList.add('hidden'); $('app').classList.remove('hidden');
     await loadView();
@@ -540,12 +580,6 @@ $('loginForm').addEventListener('submit', async ev => {
   finally { busy(false); }
 });
 $('logout').onclick = () => { if (T.embedded) tellAncestors({ type: 'sga-logout' }); T.code = ''; $('code').value = ''; $('app').classList.add('hidden'); $('login').classList.remove('hidden'); document.body.classList.add('themed'); };
-function fillTabs(tabs, keep) {
-  const sel = $('tabSel'); sel.innerHTML = '';
-  tabs.forEach(t => sel.appendChild(el('option', { value: t, text: t })));
-  T.tab = tabs.indexOf(keep) >= 0 ? keep : tabs[0];
-  if (T.tab) sel.value = T.tab;
-}
 /* ---------- Ortak giriş ekranından gelince otomatik giriş ---------- */
 function ancestors() {
   const list = []; let w = window;
@@ -562,23 +596,25 @@ window.addEventListener('message', ev => {
 });
 if (window.parent !== window) tellAncestors({ type: 'sga-panel-ready' });
 
-$('tabSel').onchange = () => { T.tab = $('tabSel').value; loadView(); };
-document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
-  T.view = b.dataset.v;
-  document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
-  ['questions', 'exams', 'results', 'people', 'modules', 'overview'].forEach(v => $('v-' + v).classList.toggle('hidden', v !== T.view));
-  $('tabSel').classList.toggle('hidden', ['people', 'modules', 'overview'].indexOf(T.view) >= 0);
-  loadView();
-});
+function setView(v) {
+  T.view = v;
+  document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x.dataset.v === v));
+  ['questions', 'exams', 'subs', 'results', 'people', 'overview'].forEach(k => $('v-' + k).classList.toggle('hidden', k !== v));
+}
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { if (b.dataset.v === 'exams') T.exam = null; setView(b.dataset.v); loadView(); });
 
+async function loadExams() {
+  const d = await call('tApiExams', T.code); T.exams = d.exams; T.staff = d.staff;
+  if (T.exam) T.exam = T.exams.find(e => e.id === T.exam.id) || null;
+}
 async function loadView() {
   busy(true);
   try {
-    if (T.view === 'questions') { T.questions = await call('tApiQuestions', T.code, T.tab); renderQuestions(); }
-    if (T.view === 'exams') { const d = await call('tApiExams', T.code, T.tab); T.exams = d.exams; T.pool = d.activeQuestions; renderExams(); }
-    if (T.view === 'results') { T.results = await call('tApiResults', T.code, T.tab); renderResults(); }
+    if (T.view === 'questions') { T.questions = await call('tApiQuestions', T.code, ''); renderQuestions(); }
+    if (T.view === 'exams') { await loadExams(); if (T.exam) T.qs = await call('tApiQuestions', T.code, T.exam.id); renderExams(); }
+    if (T.view === 'subs') { await loadExams(); await loadSubs(); }
+    if (T.view === 'results') { T.results = await call('tApiResults', T.code); renderResults(); }
     if (T.view === 'people') { T.people = await call('aApiPeople', T.code); renderPeople(); }
-    if (T.view === 'modules') { T.modules = await call('aApiModules', T.code); renderModules(); }
     if (T.view === 'overview') { T.ov = await call('aApiOverview', T.code); renderOverview(); }
   } catch (e) { toast(e.message); }
   finally { busy(false); }
@@ -586,29 +622,34 @@ async function loadView() {
 
 /* ---------- Sorular ---------- */
 $('qSearch').oninput = renderQuestions;
+const qHay = q => (q.id + ' ' + q.text + ' ' + q.topic + ' ' + q.exams.join(' ')).toLocaleLowerCase('tr');
+function qMeta(q, inExam) {
+  const meta = [el('span', { cls: 'tag', text: q.type }), el('span', { text: q.points + ' puan' })];
+  if (q.topic) meta.push(el('span', { text: q.topic }));
+  if (q.attachment) meta.push(el('a', { href: q.attachment, target: '_blank', rel: 'noopener', text: '📎 Ek' }));
+  if (q.instructions) meta.push(el('span', { text: 'Talimat var' }));
+  meta.push(el('span', { text: q.type === 'Dosya yükleme' ? 'Türler: ' + q.fileTypes : 'Cevap: ' + answerText(q) }));
+  if (!inExam) meta.push(el('span', { text: q.exams.length ? 'Sınavlar: ' + q.exams.join(', ') : 'Hiçbir sınavda yok' }));
+  return el('div', { cls: 'meta' }, meta);
+}
 function renderQuestions() {
   const term = $('qSearch').value.trim().toLocaleLowerCase('tr');
-  const list = T.questions.filter(q => !term || (q.id + ' ' + q.text + ' ' + q.topic).toLocaleLowerCase('tr').indexOf(term) >= 0);
-  const act = T.questions.filter(q => q.active).length;
-  $('qCount').textContent = T.questions.length + ' soru · ' + act + ' aktif';
+  const list = T.questions.filter(q => !term || qHay(q).indexOf(term) >= 0);
+  $('qCount').textContent = T.questions.length + ' soru';
   const box = $('qList'); box.innerHTML = '';
-  if (!list.length) { box.appendChild(el('div', { cls: 'empty', text: T.questions.length ? 'Aramaya uyan soru yok.' : 'Bu modülde henüz soru yok. "+ Yeni soru" ile başlayın.' })); return; }
+  if (!list.length) { box.appendChild(el('div', { cls: 'empty', text: T.questions.length ? 'Aramaya uyan soru yok.' : 'Havuzda henüz soru yok. Bir sınavın içinden eklediğiniz sorular da burada birikir.' })); return; }
   list.forEach(q => {
     const chk = el('input', { type: 'checkbox' }); chk.checked = q.active;
     chk.onchange = async () => {
-      try { await call('tApiSetActive', T.code, T.tab, q.id, chk.checked); q.active = chk.checked; renderQuestions(); toast(chk.checked ? 'Soru aktif.' : 'Soru pasif, sınavlara gelmeyecek.'); }
+      try { await call('tApiSetActive', T.code, q.id, chk.checked); q.active = chk.checked; renderQuestions(); toast(chk.checked ? 'Soru aktif.' : 'Soru pasif, sınavlara gelmeyecek.'); }
       catch (e) { chk.checked = !chk.checked; toast(e.message); }
     };
-    const meta = [el('span', { cls: 'tag', text: q.type }), el('span', { text: q.points + ' puan' })];
-    if (q.topic) meta.push(el('span', { text: q.topic }));
-    if (q.attachment) meta.push(el('a', { href: q.attachment, target: '_blank', rel: 'noopener', text: '📎 Ek' }));
-    meta.push(el('span', { text: 'Cevap: ' + answerText(q) }));
     box.appendChild(el('div', { cls: 'q' + (q.active ? '' : ' off') }, [
       el('div', { cls: 'id', text: q.id }),
-      el('div', {}, [el('div', { cls: 'text', text: q.text }), el('div', { cls: 'meta' }, meta)]),
+      el('div', {}, [el('div', { cls: 'text', text: q.text }), qMeta(q, false)]),
       el('div', { cls: 'acts' }, [
         el('label', { cls: 'switch' }, [chk, 'Aktif']),
-        el('button', { cls: 'small', text: 'Düzenle', onclick: () => openQ(q) }),
+        el('button', { cls: 'small', text: 'Düzenle', onclick: () => openQ(q, '') }),
         el('button', { cls: 'small danger', text: 'Sil', onclick: () => delQ(q) })
       ])
     ]));
@@ -620,9 +661,9 @@ function answerText(q) {
   return q.correct + (q.alternatives ? '  (+ alternatifler)' : '');
 }
 async function delQ(q) {
-  if (!await ask('Soruyu sil', q.id + ' kalıcı olarak silinecek.\n\nDaha önce verilmiş sınavların sonuçları etkilenmez. Yalnızca sınavlara gelmesin istiyorsanız silmek yerine "Aktif" işaretini kaldırabilirsiniz.', 'Sil')) return;
+  if (!await ask('Soruyu sil', q.id + ' havuzdan kalıcı olarak silinecek' + (q.exams.length ? ' ve şu sınavlardan çıkacak: ' + q.exams.join(', ') : '') + '.\n\nDaha önce verilmiş sınavların sonuçları etkilenmez. Yalnızca sınavlara gelmesin istiyorsanız silmek yerine "Aktif" işaretini kaldırabilirsiniz.', 'Sil')) return;
   busy(true);
-  try { await call('tApiDeleteQuestion', T.code, T.tab, q.id); toast(q.id + ' silindi.'); T.questions = await call('tApiQuestions', T.code, T.tab); renderQuestions(); }
+  try { await call('tApiDeleteQuestion', T.code, q.id); toast(q.id + ' silindi.'); await loadView(); }
   catch (e) { toast(e.message); } finally { busy(false); }
 }
 
@@ -639,13 +680,15 @@ function showTypeBoxes() {
   $('boxMC').classList.toggle('hidden', t !== 'Çoktan seçmeli');
   $('boxTF').classList.toggle('hidden', t !== 'Doğru/Yanlış');
   $('boxSA').classList.toggle('hidden', t !== 'Kısa cevap');
+  $('boxFile').classList.toggle('hidden', t !== 'Dosya yükleme');
 }
 $('fType').onchange = showTypeBoxes;
-function openQ(q) {
-  T.editing = q || null;
-  $('qmTitle').textContent = q ? q.id + ' sorusunu düzenle' : 'Yeni soru';
+function openQ(q, examId) {
+  T.editing = q || null; T.qExam = examId || '';
+  $('qmTitle').textContent = q ? (examId ? 'Soru ' + q.no + ' (' + q.id + ')' : q.id) + ' düzenle' : examId ? 'Sınava yeni soru ekle' : 'Yeni soru';
+  $('fInstr').value = q ? q.instructions : ''; $('fTypes').value = q && q.fileTypes ? q.fileTypes : 'pdf, docx, zip, pcap, pcapng, png, jpg, txt';
   $('fId').value = q ? q.id : ''; $('fId').disabled = !!q;
-  $('fType').value = q ? q.type : 'Çoktan seçmeli';
+  $('fType').value = q ? q.type : examId ? 'Dosya yükleme' : 'Çoktan seçmeli';
   $('fPoints').value = q ? q.points : 10;
   $('fText').value = q ? q.text : '';
   buildOpts(q ? q.options : [], q && q.type === 'Çoktan seçmeli' ? String(q.correct).toUpperCase().charAt(0) : '');
@@ -659,13 +702,13 @@ function openQ(q) {
   showTypeBoxes();
   $('qModal').classList.remove('hidden'); $('fText').focus();
 }
-$('newQ').onclick = () => openQ(null);
+$('newQ').onclick = () => openQ(null, '');
 $('qCancel').onclick = () => $('qModal').classList.add('hidden');
 $('qSave').onclick = async () => {
   const type = $('fType').value;
   const q = { id: $('fId').value.trim(), isNew: !T.editing, type: type, text: $('fText').value.trim(),
     attachment: $('fAttach').value.trim(), points: Number($('fPoints').value) || 1, topic: $('fTopic').value.trim(),
-    active: $('fActive').checked, options: ['', '', '', '', ''], correct: '', alternatives: '' };
+    active: $('fActive').checked, instructions: $('fInstr').value.trim(), fileTypes: $('fTypes').value, options: ['', '', '', '', ''], correct: '', alternatives: '' };
   if (!q.text) { $('qErr').textContent = 'Soru metni boş olamaz.'; return; }
   if (type === 'Çoktan seçmeli') {
     q.options = 'ABCDE'.split('').map(l => document.querySelector('[data-opt=' + l + ']').value.trim());
@@ -674,15 +717,17 @@ $('qSave').onclick = async () => {
   } else if (type === 'Doğru/Yanlış') {
     const r = document.querySelector('input[name=tf]:checked'); q.correct = r ? r.value : '';
     if (!q.correct) { $('qErr').textContent = 'Doğru ya da Yanlış seçin.'; return; }
-  } else {
+  } else if (type === 'Kısa cevap') {
     q.correct = $('fCorrect').value.trim(); q.alternatives = $('fAlt').value.trim();
     if (!q.correct) { $('qErr').textContent = 'Doğru cevabı yazın.'; return; }
   }
+  const other = T.editing ? T.editing.exams.filter(e => e !== T.qExam) : [];
+  if (T.qExam && other.length && !await ask('Soru başka sınavlarda da var', 'Bu soru şu sınavlarda da kullanılıyor: ' + other.join(', ') + '.\n\nDeğişiklik hepsinde geçerli olacak.', 'Kaydet')) return;
   $('qSave').disabled = true; $('qErr').textContent = '';
   try {
-    const r = await call('tApiSaveQuestion', T.code, T.tab, q);
-    $('qModal').classList.add('hidden'); toast(r.id + ' kaydedildi.');
-    T.questions = await call('tApiQuestions', T.code, T.tab); renderQuestions();
+    const r = await call('tApiSaveQuestion', T.code, T.qExam, q);
+    $('qModal').classList.add('hidden'); toast(T.qExam && q.isNew ? 'Soru sınava eklendi.' : r.id + ' kaydedildi.');
+    await loadView();
   } catch (e) { $('qErr').textContent = e.message; }
   finally { $('qSave').disabled = false; }
 };
@@ -695,7 +740,7 @@ $('upFile').onchange = () => {
   rd.onload = async () => {
     try {
       const b64 = String(rd.result).split(',')[1] || '';
-      const r = await call('tApiUpload', T.code, T.tab, f.name, f.type, b64);
+      const r = await call('tApiUpload', T.code, f.name, f.type, b64);
       $('fAttach').value = r.url; $('upHint').textContent = r.name + ' yüklendi. Kaydet düğmesine basmayı unutmayın.';
     } catch (e) { $('upHint').textContent = 'Yüklenemedi: ' + e.message; }
     finally { $('upBtn').disabled = false; $('upFile').value = ''; }
@@ -704,58 +749,206 @@ $('upFile').onchange = () => {
 };
 
 /* ---------- Sınavlar ---------- */
+const DEFAULT_RULES = '• Sınav bireyseldir. Başkasından yardım almak, soru ya da dosya paylaşmak yasaktır.\n'
+  + '• Sorular sırayla görünür, sorular arasında ileri ve geri geçebilirsiniz. Her sorunun talimatını dikkatle okuyun.\n'
+  + '• Dosya isteyen sorularda dosyanızı ilgili sorunun sayfasına yükleyin. Dosya başına sınır 20 MB.\n'
+  + '• Dosyanızın adı önemli değildir, sistem adınıza göre yeniden adlandırır.\n'
+  + '• Süre bitene kadar dosyanızı değiştirebilirsiniz, son yüklediğiniz dosya geçerli olur.\n'
+  + '• Yüklemeyi son dakikaya bırakmayın. "Teslim alındı" yazısını görmeden sayfayı kapatmayın.';
+function examMeta(x) {
+  const p = [x.id, x.minutes + ' dakika', x.questions + ' soru', x.points + ' puan'];
+  if (x.count) p.push('her öğrenciye ' + x.count + ' soru');
+  if (x.open) p.push('Açılış ' + x.open.replace('T', ' ')); if (x.close) p.push('Kapanış ' + x.close.replace('T', ' '));
+  if (x.shuffleQ) p.push('sorular karışık'); if (x.shuffleO) p.push('şıklar karışık');
+  return p.join(' · ');
+}
 function renderExams() {
-  $('eInfo').textContent = 'Bu modülde ' + T.pool + ' aktif soru var.';
+  $('eListBox').classList.toggle('hidden', !!T.exam); $('eDetail').classList.toggle('hidden', !T.exam);
+  if (T.exam) return renderExam();
+  $('eInfo').textContent = T.exams.length + ' sınav';
   const box = $('eList'); box.innerHTML = '';
-  if (!T.exams.length) { box.appendChild(el('div', { cls: 'empty', text: 'Bu modül için henüz sınav yok. "+ Yeni sınav" ile oluşturun.' })); return; }
+  if (!T.exams.length) { box.appendChild(el('div', { cls: 'empty', text: 'Henüz sınav yok. "+ Sınav oluştur" ile başlayın, sonra sınavın içine sorularınızı ekleyin.' })); return; }
   T.exams.forEach(x => {
-    const parts = [x.minutes + ' dakika', (x.count || 'Tüm') + ' soru'];
-    if (x.open) parts.push('Açılış ' + x.open.replace('T', ' '));
-    if (x.close) parts.push('Kapanış ' + x.close.replace('T', ' '));
-    if (x.shuffleQ) parts.push('sorular karışık'); if (x.shuffleO) parts.push('şıklar karışık');
     box.appendChild(el('div', { cls: 'exam' }, [
       el('div', { cls: 'main' }, [
-        el('h3', {}, [x.title + '  ', el('span', { cls: 'pill ' + (x.active ? 'on' : 'offp'), text: x.active ? 'Aktif' : 'Kapalı' })]),
-        el('div', { cls: 'muted', text: x.id + ' · ' + parts.join(' · ') }),
-        x.count && x.count > T.pool ? el('div', { cls: 'error', text: 'Soru sayısı aktif soru sayısından (' + T.pool + ') fazla; öğrencilere ' + T.pool + ' soru gelecek.' }) : null
+        el('h3', {}, [el('button', { text: x.title, onclick: () => openExam(x) }), '  ', el('span', { cls: 'pill ' + (x.active ? 'on' : 'offp'), text: x.active ? 'Aktif' : 'Kapalı' })]),
+        el('div', { cls: 'muted', text: examMeta(x) }),
+        x.started ? el('div', { cls: 'muted', text: x.started + ' öğrenci başladı · ' + x.done + ' teslim' + (x.pending ? ' · ' + x.pending + ' dosya puan bekliyor' : '') }) : null,
+        x.active && !x.activeQuestions ? el('div', { cls: 'error', text: 'Bu sınavda soru yok, öğrenciler başlayamaz.' }) : null
       ]),
-      el('div', { cls: 'acts', style: 'display:flex;gap:6px' }, [
-        el('button', { cls: 'small', text: 'Düzenle', onclick: () => openE(x) }),
+      el('div', { cls: 'acts', style: 'display:flex;gap:6px;flex-wrap:wrap' }, [
+        el('button', { cls: 'small primary', text: 'Sorular', onclick: () => openExam(x) }),
+        x.files ? el('button', { cls: 'small', text: 'Teslimler', onclick: () => { T.subExam = x.id; setView('subs'); loadView(); } }) : null,
+        el('button', { cls: 'small', text: 'Ayarlar', onclick: () => openE(x) }),
         el('button', { cls: 'small danger', text: 'Sil', onclick: () => delE(x) })
       ])
     ]));
   });
 }
+function openExam(x) { T.exam = x; loadView(); window.scrollTo(0, 0); }
+$('eBack').onclick = () => { T.exam = null; loadView(); };
+$('dEdit').onclick = () => openE(T.exam);
+$('dNewQ').onclick = () => openQ(null, T.exam.id);
+
+function renderExam() {
+  const x = T.exam, n = T.qs.length;
+  $('dTitle').textContent = x.title; $('dMeta').textContent = examMeta(x);
+  $('dState').className = 'pill ' + (x.active ? 'on' : 'offp'); $('dState').textContent = x.active ? 'Aktif' : 'Kapalı';
+  $('dNote').classList.toggle('hidden', !(x.started || (!x.active && n)));
+  $('dNote').textContent = x.started ? x.started + ' öğrenci bu sınava başladı. Soru ekleme, çıkarma ve sıralama yalnızca sonradan başlayanları etkiler.'
+    : 'Sınav kapalı, öğrenciler göremez. Sorularınız hazır olunca Sınav ayarları içinden "Aktif" yapın.';
+  const box = $('dList'); box.innerHTML = '';
+  if (!n) { box.appendChild(el('div', { cls: 'empty', text: 'Bu sınavda henüz soru yok. Yeni soru ekleyin ya da havuzdan seçin.' })); return; }
+  T.qs.forEach((q, i) => {
+    const up = el('button', { cls: 'small', text: '↑', title: 'Yukarı taşı', 'aria-label': 'Soru ' + q.no + ' yukarı', onclick: () => moveQ(i, -1) });
+    const dn = el('button', { cls: 'small', text: '↓', title: 'Aşağı taşı', 'aria-label': 'Soru ' + q.no + ' aşağı', onclick: () => moveQ(i, 1) });
+    up.disabled = i === 0; dn.disabled = i === n - 1;
+    box.appendChild(el('div', { cls: 'q' + (q.active ? '' : ' off') }, [
+      el('div', { cls: 'id' }, [el('span', { cls: 'qnum', text: String(q.no) }), el('div', { cls: 'sub', text: q.id + (q.active ? '' : ' · pasif') })]),
+      el('div', {}, [el('div', { cls: 'text', text: q.text }), qMeta(q, true)]),
+      el('div', { cls: 'acts' }, [up, dn, el('button', { cls: 'small', text: 'Düzenle', onclick: () => openQ(q, x.id) }),
+        el('button', { cls: 'small danger', text: 'Çıkar', title: 'Sınavdan çıkarır, soru havuzda kalır', onclick: () => dropQ(q) })])
+    ]));
+  });
+}
+async function setQs(ids, msg) {
+  busy(true);
+  try { await call('tApiSetExamQuestions', T.code, T.exam.id, ids); if (msg) toast(msg); await loadView(); }
+  catch (e) { toast(e.message); } finally { busy(false); }
+}
+function moveQ(i, d) { const ids = T.qs.map(q => q.id); const t = ids[i]; ids[i] = ids[i + d]; ids[i + d] = t; setQs(ids); }
+function dropQ(q) { setQs(T.qs.filter(x => x.id !== q.id).map(x => x.id), 'Soru sınavdan çıkarıldı, havuzda duruyor.'); }
+
+/* Havuzdan seçme */
+$('dPick').onclick = async () => {
+  busy(true);
+  try {
+    const have = {}; T.qs.forEach(q => { have[q.id] = true; });
+    T.pickFrom = (await call('tApiQuestions', T.code, '')).filter(q => !have[q.id]); T.picked = [];
+    $('kSearch').value = ''; $('kErr').textContent = ''; renderPick(); $('kModal').classList.remove('hidden');
+  } catch (e) { toast(e.message); } finally { busy(false); }
+};
+$('kSearch').oninput = renderPick;
+function renderPick() {
+  const term = $('kSearch').value.trim().toLocaleLowerCase('tr'), box = $('kList'); box.innerHTML = '';
+  const list = T.pickFrom.filter(q => !term || qHay(q).indexOf(term) >= 0);
+  if (!list.length) box.appendChild(el('div', { cls: 'empty', text: T.pickFrom.length ? 'Aramaya uyan soru yok.' : 'Havuzda eklenebilecek başka soru yok.' }));
+  list.forEach(q => {
+    const c = el('input', { type: 'checkbox' }); c.checked = T.picked.indexOf(q.id) >= 0;
+    c.onchange = () => { if (c.checked) T.picked.push(q.id); else T.picked = T.picked.filter(x => x !== q.id); pickBtn(); };
+    box.appendChild(el('label', {}, [c, el('div', {}, [el('div', { text: (q.text.length > 160 ? q.text.slice(0, 160) + '…' : q.text) }),
+      el('div', { cls: 'muted', style: 'font-size:12px', text: [q.id, q.type, q.points + ' puan', q.topic, q.exams.length ? 'Sınavlar: ' + q.exams.join(', ') : ''].filter(Boolean).join(' · ') })])]));
+  });
+  pickBtn();
+}
+function pickBtn() { $('kSave').disabled = !T.picked.length; $('kSave').textContent = T.picked.length ? T.picked.length + ' soruyu sınava ekle' : 'Sınava ekle'; }
+$('kCancel').onclick = () => $('kModal').classList.add('hidden');
+$('kSave').onclick = async () => { $('kModal').classList.add('hidden'); await setQs(T.qs.map(q => q.id).concat(T.picked), T.picked.length + ' soru eklendi.'); };
+
+/* Sınav ayarları */
 function openE(x) {
   T.editingExam = x || null;
-  $('emTitle').textContent = x ? x.id + ' sınavını düzenle' : 'Yeni sınav';
-  $('eId').value = x ? x.id : T.tab.split(' ')[0].toUpperCase() + '-'; $('eId').disabled = !!x;
-  $('eTitle').value = x ? x.title : ''; $('eMin').value = x ? x.minutes : 30; $('eCount').value = x && x.count ? x.count : '';
+  $('emTitle').textContent = x ? 'Sınav ayarları' : 'Sınav oluştur';
+  $('eSave').textContent = x ? 'Kaydet' : 'Oluştur ve soru ekle';
+  $('eId').value = x ? x.id : ''; $('eId').disabled = !!x;
+  $('eTitle').value = x ? x.title : ''; $('eMin').value = x ? x.minutes : 60; $('eCount').value = x && x.count ? x.count : '';
   $('eOpen').value = x ? x.open : ''; $('eClose').value = x ? x.close : '';
-  $('eActive').checked = x ? x.active : true; $('eShQ').checked = x ? x.shuffleQ : true; $('eShO').checked = x ? x.shuffleO : true;
-  $('eDesc').value = x ? x.desc : ''; $('eErr').textContent = '';
-  $('poolHint').textContent = 'Havuzda ' + T.pool + ' aktif soru var.';
-  $('eModal').classList.remove('hidden');
+  $('eActive').checked = x ? x.active : false; $('eShQ').checked = x ? x.shuffleQ : false; $('eShO').checked = x ? x.shuffleO : false;
+  $('eDesc').value = x ? x.desc : ''; $('eRules').value = x ? x.rules : DEFAULT_RULES; $('eErr').textContent = '';
+  $('eStaffBox').classList.toggle('hidden', !T.admin || !T.staff.length);
+  const box = $('eStaff'); box.innerHTML = '';
+  T.staff.forEach(p => { const c = el('input', { type: 'checkbox', value: p.code }); c.checked = !!x && x.teachers.indexOf(p.code) >= 0; box.appendChild(el('label', {}, [c, p.name])); });
+  $('eModal').classList.remove('hidden'); $('eTitle').focus();
 }
 $('newE').onclick = () => openE(null);
 $('eCancel').onclick = () => $('eModal').classList.add('hidden');
 $('eSave').onclick = async () => {
   const x = { id: $('eId').value.trim(), title: $('eTitle').value.trim(), minutes: Number($('eMin').value), count: $('eCount').value,
-    open: $('eOpen').value, close: $('eClose').value, active: $('eActive').checked, shuffleQ: $('eShQ').checked, shuffleO: $('eShO').checked, desc: $('eDesc').value.trim() };
-  if (!x.title) { $('eErr').textContent = 'Başlık boş olamaz.'; return; }
+    open: $('eOpen').value, close: $('eClose').value, active: $('eActive').checked, shuffleQ: $('eShQ').checked, shuffleO: $('eShO').checked,
+    desc: $('eDesc').value.trim(), rules: $('eRules').value.trim() };
+  if (T.admin) x.teachers = Array.from($('eStaff').querySelectorAll('input:checked')).map(c => c.value);
+  if (!x.title) { $('eErr').textContent = 'Sınav adı boş olamaz.'; return; }
   $('eSave').disabled = true; $('eErr').textContent = '';
   try {
-    const r = await call('tApiSaveExam', T.code, T.tab, x, !T.editingExam);
-    $('eModal').classList.add('hidden'); toast(r.id + ' kaydedildi.'); await loadView();
+    const r = await call('tApiSaveExam', T.code, x, !T.editingExam);
+    $('eModal').classList.add('hidden');
+    if (!T.editingExam) { T.exam = { id: r.id }; toast('Sınav oluşturuldu. Şimdi soruları ekleyin.'); } else toast('Kaydedildi.');
+    await loadView();
   } catch (e) { $('eErr').textContent = e.message; }
   finally { $('eSave').disabled = false; }
 };
 async function delE(x) {
-  if (!await ask('Sınavı sil', x.id + ' sınavı silinecek ve öğrenci listesinden kalkacak.\n\nVerilmiş sonuçlar Sonuçlar sekmesinde kalır. Yalnızca geçici olarak kapatmak istiyorsanız Düzenle ile "Aktif" işaretini kaldırın.', 'Sil')) return;
+  if (!await ask('Sınavı sil', x.title + ' (' + x.id + ') silinecek. Soruları havuzda kalır.' + (x.done ? '\n\nBu sınavın ' + x.done + ' sonucu panelde artık görünmeyecek. Yalnızca kapatmak istiyorsanız Ayarlar içinden "Aktif" işaretini kaldırın.' : ''), 'Sil')) return;
   busy(true);
-  try { await call('tApiDeleteExam', T.code, T.tab, x.id); toast(x.id + ' silindi.'); await loadView(); }
+  try { await call('tApiDeleteExam', T.code, x.id); toast(x.id + ' silindi.'); await loadView(); }
   catch (e) { toast(e.message); } finally { busy(false); }
 }
+
+/* ---------- Teslimler ve puanlama ---------- */
+async function loadSubs() {
+  const list = T.exams.filter(e => e.files || e.pending), sel = $('bExam');
+  sel.innerHTML = '';
+  list.forEach(e => sel.appendChild(el('option', { value: e.id, text: e.title + ' (' + e.id + ')' })));
+  if (!list.length) sel.appendChild(el('option', { value: '', text: 'Dosya sorusu olan sınav yok' }));
+  T.subExam = list.some(e => e.id === T.subExam) ? T.subExam : (list[0] ? list[0].id : '');
+  sel.value = T.subExam;
+  T.subs = T.subExam ? await call('tApiSubmissions', T.code, T.subExam) : { rows: [], bytes: 0, count: 0 };
+  const qs = {}; T.subs.rows.forEach(r => { qs[r.qid] = r; });
+  const prev = $('bQ').value, bq = $('bQ'); bq.innerHTML = '';
+  bq.appendChild(el('option', { value: '', text: 'Tüm sorular' }));
+  Object.keys(qs).sort((a, b) => qs[a].qno - qs[b].qno).forEach(k => bq.appendChild(el('option', { value: k, text: 'Soru ' + qs[k].qno + ' · ' + qs[k].text.slice(0, 50) })));
+  if (qs[prev]) bq.value = prev;
+  renderSubs();
+}
+$('bExam').onchange = () => { T.subExam = $('bExam').value; loadView(); };
+$('bRef').onclick = loadView; $('bQ').onchange = renderSubs; $('bF').onchange = renderSubs;
+const mb = n => n < 1048576 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1048576).toFixed(1).replace('.', ',') + ' MB';
+function drawTiles(all) {
+  const tiles = $('bTiles'); tiles.innerHTML = '';
+  [['Teslim edilen dosya', all.filter(r => r.file).length], ['Puan bekleyen', all.filter(r => r.file && r.points == null).length],
+   ['Dosya yüklemeyen', all.filter(r => !r.file).length], ['Toplam boyut', mb(T.subs.bytes)]]
+    .forEach(t => tiles.appendChild(el('div', { cls: 'tile' }, [el('div', { cls: 'v', text: String(t[1]) }), el('div', { cls: 'l', text: t[0] })])));
+}
+function renderSubs() {
+  const all = T.subs.rows.filter(r => !$('bQ').value || r.qid === $('bQ').value), f = $('bF').value;
+  const rows = all.filter(r => !f || (f === 'wait' ? r.file && r.points == null && !r.open : f === 'none' ? !r.file : f === 'done' ? r.points != null : r.file && r.file.same.length))
+    .sort((a, b) => a.qno - b.qno || a.name.localeCompare(b.name, 'tr'));
+  drawTiles(all);
+  $('bZip').disabled = !all.some(r => r.file); $('bZip').textContent = $('bQ').value ? 'Bu soruyu ZIP indir' : 'Tümünü ZIP indir';
+  const t = $('bList'); t.innerHTML = '';
+  t.appendChild(el('tr', {}, ['Soru', 'Öğrenci', 'Dosya', 'Yükleme', 'Puan ve not'].map(h => el('th', { text: h }))));
+  if (!rows.length) t.appendChild(el('tr', {}, [el('td', { colspan: '5', cls: 'muted', text: all.length ? 'Bu filtreye uyan kayıt yok.' : 'Henüz sınava başlayan öğrenci yok.' })]));
+  rows.forEach(r => {
+    const p = el('input', { cls: 'p', type: 'number', min: '0', max: String(r.max), step: 'any', placeholder: '0-' + r.max, 'aria-label': r.name + ' soru ' + r.qno + ' puanı' });
+    const c = el('input', { cls: 'c', placeholder: 'Not (isteğe bağlı)', maxlength: '1000', 'aria-label': r.name + ' soru ' + r.qno + ' notu' });
+    p.value = r.points == null ? '' : r.points; c.value = r.note;
+    const b = el('button', { cls: 'small', text: 'Kaydet' });
+    const st = el('div', { style: 'font-size:12px' });
+    const mark = () => { st.className = r.points != null ? 'ok' : 'pend'; st.textContent = r.points != null ? 'Puanlandı' : r.file ? 'Puan bekliyor' : ''; };
+    mark();
+    const save = async () => {
+      b.disabled = true;
+      try { await call('tApiGrade', T.code, T.subExam, r.code, r.qid, p.value, c.value); r.points = p.value === '' ? null : Number(p.value); r.note = p.value === '' ? '' : c.value; toast(p.value === '' ? 'Puan kaldırıldı.' : r.name + ' kaydedildi.'); mark(); drawTiles(all); }   // tablo yeniden çizilmez: diğer satırlarda yazılmakta olan puanlar korunur
+      catch (e) { toast(e.message); } finally { b.disabled = false; }
+    };
+    b.onclick = save; [p, c].forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter') save(); }));
+    t.appendChild(el('tr', {}, [el('td', { text: String(r.qno) }),
+      el('td', {}, [el('div', { text: r.name }), el('div', { cls: 'hint', text: 'K' + String(r.no).padStart(4, '0') })]),
+      el('td', {}, r.file ? [el('button', { cls: 'linkbtn', style: 'font-size:14px;text-align:left;overflow-wrap:anywhere', text: r.file.name, onclick: () => dl({ file: r.file.id }) }),
+        el('div', { cls: 'hint', text: r.file.orig + ' · ' + mb(r.file.size) }),
+        r.file.same.length ? el('div', { cls: 'dup', text: 'Birebir aynı dosya: ' + r.file.same.join(', ') }) : null] : [el('span', { cls: 'muted', text: 'Dosya yok' })]),
+      el('td', { text: r.file ? r.file.at : '-' }),
+      el('td', {}, r.open ? [el('span', { cls: 'muted', text: 'Sınav sürüyor' })] : [el('div', { cls: 'gr' }, [p, el('span', { cls: 'muted', text: '/ ' + r.max }), c, b]),
+        st])]));
+  });
+}
+async function dl(o) {
+  try {
+    const r = await call('tApiDownload', T.code, Object.assign({ exam: T.subExam }, o));
+    const a = el('a', { href: r.url, download: '', target: '_self' }); document.body.appendChild(a); a.click(); a.remove();
+  } catch (e) { toast(e.message); }
+}
+$('bZip').onclick = () => dl({ question: $('bQ').value });
 
 /* ---------- Sonuçlar ---------- */
 $('rExam').onchange = renderResults;
@@ -777,14 +970,15 @@ function renderResults() {
    ['En düşük', ps.length ? fmtPct(Math.min.apply(null, ps)) : '-'], ['En yüksek', ps.length ? fmtPct(Math.max.apply(null, ps)) : '-']]
     .forEach(t => tiles.appendChild(el('div', { cls: 'tile' }, [el('div', { cls: 'v', text: t[1] }), el('div', { cls: 'l', text: t[0] })])));
   const tb = $('rTable'); tb.innerHTML = '';
-  tb.appendChild(el('tr', {}, ['Ad Soyad', 'Kod', 'Sınav', 'Puan', 'Yüzde', 'D / Y / B', 'Süre (dk)', 'Teslim', 'Şekil']
+  tb.appendChild(el('tr', {}, ['Ad Soyad', 'Kod', 'Sınav', 'Puan', 'Yüzde', 'D / Y / B', 'Süre (dk)', 'Teslim', 'Şekil', 'Durum']
     .map((h, i) => el('th', { cls: [3, 4, 6].indexOf(i) >= 0 ? 'n' : '', text: h }))));
-  if (!rows.length) tb.appendChild(el('tr', {}, [el('td', { colspan: '9', cls: 'muted', text: 'Henüz sonuç yok.' })]));
+  if (!rows.length) tb.appendChild(el('tr', {}, [el('td', { colspan: '10', cls: 'muted', text: 'Henüz sonuç yok.' })]));
   rows.slice().sort((a, b) => a.name.localeCompare(b.name, 'tr')).forEach(r => tb.appendChild(el('tr', {}, [
     el('td', { text: r.name }), el('td', { text: r.code }), el('td', { text: r.exam }),
     el('td', { cls: 'n', text: r.score + ' / ' + r.total }), el('td', { cls: 'n', text: fmtPct(pct(r.score, r.total)) }),
     el('td', { text: r.right + ' / ' + r.wrong + ' / ' + r.blank }), el('td', { cls: 'n', text: String(r.minutes).replace('.', ',') }),
-    el('td', { text: r.at }), el('td', { text: r.how })])));
+    el('td', { text: r.at }), el('td', { text: r.how }),
+    el('td', { cls: r.pending ? 'pend' : 'ok', text: r.pending ? r.pending + ' dosya puan bekliyor' : 'Kesin' })])));
   const st = $('sTable'); st.innerHTML = '';
   st.appendChild(el('tr', {}, ['Soru', 'Metin', 'Cevaplayan', 'Doğru', 'Başarı'].map((h, i) => el('th', { cls: i === 2 || i === 3 ? 'n' : '', text: h }))));
   if (!R.questions.length) st.appendChild(el('tr', {}, [el('td', { colspan: '5', cls: 'muted', text: 'Henüz cevap yok.' })]));
@@ -799,11 +993,11 @@ function renderResults() {
 $('csv').onclick = () => {
   const rows = currentResults();
   const q = v => '"' + String(v).replace(/"/g, '""') + '"';
-  const lines = [['Ad Soyad', 'Kod', 'Sınav', 'Puan', 'Toplam', 'Yüzde', 'Doğru', 'Yanlış', 'Boş', 'Süre (dk)', 'Teslim', 'Şekil'].map(q).join(';')]
+  const lines = [['Ad Soyad', 'Kod', 'Sınav', 'Puan', 'Toplam', 'Yüzde', 'Doğru', 'Yanlış', 'Boş', 'Süre (dk)', 'Teslim', 'Şekil', 'Puan bekleyen dosya'].map(q).join(';')]
     .concat(rows.map(r => [r.name, r.code, r.exam, r.score, r.total, String(pct(r.score, r.total)).replace('.', ','), r.right, r.wrong, r.blank,
-      String(r.minutes).replace('.', ','), r.at, r.how].map(q).join(';')));
+      String(r.minutes).replace('.', ','), r.at, r.how, r.pending].map(q).join(';')));
   const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
-  const a = el('a', { href: URL.createObjectURL(blob), download: T.tab.split(' ')[0] + '-sonuclar.csv' });
+  const a = el('a', { href: URL.createObjectURL(blob), download: ($('rExam').value || 'tum') + '-sonuclar.csv' });
   document.body.appendChild(a); a.click(); a.remove();
 };
 
@@ -822,21 +1016,20 @@ $('guideQ').onclick = openGuide; $('guideQ2').onclick = openGuide;
 $('gClose').onclick = () => $('gModal').classList.add('hidden');
 
 /* ---------- Genel bakış ve notlar (yönetici) ---------- */
-const shortTab = t => t.split(' ')[0];
 const avgOf = a => a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length * 10) / 10 : null;
 function ovRows() {
   const O = T.ov;
   return O.students.map(s => {
-    const ps = O.tabs.filter(t => s.grades[t]).map(t => s.grades[t].pct);
+    const ps = O.exams.filter(e => s.grades[e.id]).map(e => s.grades[e.id].pct);
     return Object.assign({ taken: ps.length, avg: avgOf(ps) }, s);
   });
 }
-function ovModules() {
+function ovExams() {
   const O = T.ov, listed = O.students.filter(s => s.listed).length;
-  return O.tabs.map(t => {
-    const ps = O.students.filter(s => s.grades[t]).map(s => s.grades[t].pct);
-    const takenListed = O.students.filter(s => s.listed && s.grades[t]).length;
-    return { tab: t, exams: O.exams.filter(e => e.tab === t).map(e => e.id), n: ps.length, missing: Math.max(0, listed - takenListed),
+  return O.exams.map(e => {
+    const g = O.students.filter(s => s.grades[e.id]).map(s => s.grades[e.id]), ps = g.map(x => x.pct);
+    const takenListed = O.students.filter(s => s.listed && s.grades[e.id]).length;
+    return { id: e.id, title: e.title, n: ps.length, missing: Math.max(0, listed - takenListed), pending: g.reduce((a, x) => a + x.pending, 0),
       avg: avgOf(ps), min: ps.length ? Math.min.apply(null, ps) : null, max: ps.length ? Math.max.apply(null, ps) : null };
   });
 }
@@ -844,35 +1037,35 @@ const pctTxt = v => v == null ? '-' : fmtPct(v);
 $('oSearch').oninput = () => renderOverview();
 $('oRefresh').onclick = () => loadView();
 function renderOverview() {
-  const O = T.ov, rows = ovRows(), mods = ovModules();
+  const O = T.ov, rows = ovRows(), mods = ovExams();
   const allAvg = avgOf(rows.filter(r => r.avg != null).map(r => r.avg));
   const tiles = $('oTiles'); tiles.innerHTML = '';
   [['Öğrenci', String(O.students.filter(s => s.listed).length)], ['En az bir sınava giren', String(rows.filter(r => r.taken).length)],
    ['Genel ortalama', pctTxt(allAvg)], ['Teslim edilen sınav', String(O.results.length)]]
     .forEach(t => tiles.appendChild(el('div', { cls: 'tile' }, [el('div', { cls: 'v', text: t[1] }), el('div', { cls: 'l', text: t[0] })])));
   const mt = $('oMods'); mt.innerHTML = '';
-  mt.appendChild(el('tr', {}, ['Modül', 'Sınavlar', 'Giren', 'Girmeyen', 'Ortalama', 'En düşük', 'En yüksek']
+  mt.appendChild(el('tr', {}, ['Sınav', 'Ad', 'Giren', 'Girmeyen', 'Puan bekleyen dosya', 'Ortalama', 'En düşük', 'En yüksek']
     .map((h, i) => el('th', { cls: i >= 2 ? 'n' : '', text: h }))));
-  mods.forEach(m => mt.appendChild(el('tr', {}, [el('td', { text: m.tab }), el('td', { text: m.exams.join(', ') || '-' }),
-    el('td', { cls: 'n', text: String(m.n) }), el('td', { cls: 'n', text: String(m.missing) }),
+  mods.forEach(m => mt.appendChild(el('tr', {}, [el('td', { text: m.id }), el('td', { text: m.title }),
+    el('td', { cls: 'n', text: String(m.n) }), el('td', { cls: 'n', text: String(m.missing) }), el('td', { cls: 'n' + (m.pending ? ' pend' : ''), text: String(m.pending) }),
     el('td', { cls: 'n', text: pctTxt(m.avg) }), el('td', { cls: 'n', text: pctTxt(m.min) }), el('td', { cls: 'n', text: pctTxt(m.max) })])));
   const term = norm($('oSearch').value);
   const list = rows.filter(r => !term || norm(r.name + r.code + r.note).indexOf(term) >= 0).sort((a, b) => a.name.localeCompare(b.name, 'tr'));
   $('oCount').textContent = rows.length + ' öğrenci';
   const gt = $('oGrades'); gt.innerHTML = '';
   gt.appendChild(el('tr', {}, [el('th', { text: 'Ad Soyad' }), el('th', { text: 'Kod' })]
-    .concat(O.tabs.map(t => el('th', { cls: 'c', title: t, text: shortTab(t) }))).concat([el('th', { cls: 'n', text: 'Ortalama' })])));
-  if (!list.length) gt.appendChild(el('tr', {}, [el('td', { colspan: String(O.tabs.length + 3), cls: 'muted', text: rows.length ? 'Aramaya uyan öğrenci yok.' : 'Henüz öğrenci yok.' })]));
+    .concat(O.exams.map(e => el('th', { cls: 'c', title: e.title, text: e.id }))).concat([el('th', { cls: 'n', text: 'Ortalama' })])));
+  if (!list.length) gt.appendChild(el('tr', {}, [el('td', { colspan: String(O.exams.length + 3), cls: 'muted', text: rows.length ? 'Aramaya uyan öğrenci yok.' : 'Henüz öğrenci yok.' })]));
   list.forEach(r => gt.appendChild(el('tr', {}, [el('td', { text: r.name + (r.listed ? '' : ' (listede yok)') }), el('td', { cls: 'code', text: r.code })]
-    .concat(O.tabs.map(t => { const g = r.grades[t];
-      return g ? el('td', { cls: 'c', title: g.exam + ' · ' + g.score + ' / ' + g.total + ' · ' + g.at + (g.attempts > 1 ? ' · ' + g.attempts + ' deneme' : ''), text: fmtPct(g.pct) })
+    .concat(O.exams.map(e => { const g = r.grades[e.id];
+      return g ? el('td', { cls: 'c', title: g.score + ' / ' + g.total + ' · ' + g.at + (g.pending ? ' · ' + g.pending + ' dosya puan bekliyor' : ''), text: fmtPct(g.pct) + (g.pending ? ' *' : '') })
                : el('td', { cls: 'c none', text: '-' }); }))
     .concat([el('td', { cls: 'n', text: pctTxt(r.avg) })]))));
   const qt = $('oQs'); qt.innerHTML = '';
-  qt.appendChild(el('tr', {}, ['Modül', 'Soru', 'Metin', 'Cevaplayan', 'Başarı'].map((h, i) => el('th', { cls: i === 3 ? 'n' : '', text: h }))));
-  if (!O.questions.length) qt.appendChild(el('tr', {}, [el('td', { colspan: '5', cls: 'muted', text: 'Henüz cevap yok.' })]));
+  qt.appendChild(el('tr', {}, ['Soru', 'Metin', 'Cevaplayan', 'Başarı'].map((h, i) => el('th', { cls: i === 2 ? 'n' : '', text: h }))));
+  if (!O.questions.length) qt.appendChild(el('tr', {}, [el('td', { colspan: '4', cls: 'muted', text: 'Henüz cevap yok.' })]));
   O.questions.slice(0, 15).forEach(q => { const p = pct(q.right, q.n);
-    qt.appendChild(el('tr', {}, [el('td', { text: shortTab(q.tab) }), el('td', { text: q.id }),
+    qt.appendChild(el('tr', {}, [el('td', { text: q.id }),
       el('td', { text: q.text.length > 110 ? q.text.slice(0, 110) + '…' : q.text }), el('td', { cls: 'n', text: String(q.n) }),
       el('td', {}, [el('div', { style: 'display:flex;gap:8px;align-items:center' }, [
         el('div', { cls: 'bar' }, [el('i', { cls: p < 40 ? 'low' : p < 70 ? 'mid' : '', style: 'width:' + p + '%' })]), fmtPct(p)])])])); });
@@ -884,82 +1077,26 @@ $('oXlsx').onclick = async () => {
     await loadXlsxLib();
     const num = v => v == null ? '' : v;
     const rows = ovRows().sort((a, b) => a.name.localeCompare(b.name, 'tr'));
-    const notes = [['Ad Soyad', 'Kod', 'E-posta', 'Açıklama'].concat(O.tabs).concat(['Girdiği modül', 'Ortalama'])]
+    const notes = [['Ad Soyad', 'Kod', 'E-posta', 'Açıklama'].concat(O.exams.map(e => e.id)).concat(['Girdiği sınav', 'Puan bekleyen dosya', 'Ortalama'])]
       .concat(rows.map(r => [r.name + (r.listed ? '' : ' (listede yok)'), r.code, r.email, r.note]
-        .concat(O.tabs.map(t => r.grades[t] ? r.grades[t].pct : '')).concat([r.taken, num(r.avg)])));
-    const mods = [['Modül', 'Sınavlar', 'Giren', 'Girmeyen', 'Ortalama (%)', 'En düşük (%)', 'En yüksek (%)']]
-      .concat(ovModules().map(m => [m.tab, m.exams.join(', '), m.n, m.missing, num(m.avg), num(m.min), num(m.max)]));
-    const res = [['Teslim', 'Ad Soyad', 'Kod', 'Modül', 'Sınav', 'Puan', 'Toplam', 'Yüzde', 'Doğru', 'Yanlış', 'Boş', 'Süre (dk)', 'Şekil']]
-      .concat(O.results.map(r => [r.at, r.name, r.code, r.tab, r.exam, r.score, r.total, r.pct, r.right, r.wrong, r.blank, r.minutes, r.how]));
-    const qs = [['Modül', 'Soru', 'Metin', 'Cevaplayan', 'Doğru', 'Başarı (%)']]
-      .concat(O.questions.map(q => [q.tab, q.id, q.text, q.n, q.right, pct(q.right, q.n)]));
+        .concat(O.exams.map(e => r.grades[e.id] ? r.grades[e.id].pct : '')).concat([r.taken, O.exams.reduce((a, e) => a + (r.grades[e.id] ? r.grades[e.id].pending : 0), 0), num(r.avg)])));
+    const mods = [['Sınav', 'Ad', 'Giren', 'Girmeyen', 'Puan bekleyen dosya', 'Ortalama (%)', 'En düşük (%)', 'En yüksek (%)']]
+      .concat(ovExams().map(m => [m.id, m.title, m.n, m.missing, m.pending, num(m.avg), num(m.min), num(m.max)]));
+    const res = [['Teslim', 'Ad Soyad', 'Kod', 'Sınav', 'Puan', 'Toplam', 'Yüzde', 'Doğru', 'Yanlış', 'Boş', 'Süre (dk)', 'Şekil', 'Puan bekleyen dosya']]
+      .concat(O.results.map(r => [r.at, r.name, r.code, r.exam, r.score, r.total, r.pct, r.right, r.wrong, r.blank, r.minutes, r.how, r.pending]));
+    const qs = [['Soru', 'Metin', 'Cevaplayan', 'Doğru', 'Başarı (%)']]
+      .concat(O.questions.map(q => [q.id, q.text, q.n, q.right, pct(q.right, q.n)]));
     const wb = XLSX.utils.book_new();
     const add = (name, aoa, widths) => { const ws = XLSX.utils.aoa_to_sheet(aoa); ws['!cols'] = widths.map(w => ({ wch: w })); XLSX.utils.book_append_sheet(wb, ws, name); };
-    add('Notlar', notes, [26, 10, 26, 16].concat(O.tabs.map(() => 14)).concat([13, 10]));
-    add('Modül Özeti', mods, [40, 24, 8, 10, 13, 13, 13]);
-    add('Tüm Sonuçlar', res, [17, 26, 10, 34, 14, 7, 7, 8, 7, 7, 6, 9, 20]);
-    add('Soru İstatistikleri', qs, [34, 10, 70, 11, 8, 11]);
+    add('Notlar', notes, [26, 10, 26, 16].concat(O.exams.map(() => 14)).concat([13, 13, 10]));
+    add('Sınav Özeti', mods, [18, 36, 8, 10, 13, 13, 13, 13]);
+    add('Tüm Sonuçlar', res, [17, 26, 10, 18, 7, 7, 8, 7, 7, 6, 9, 20, 13]);
+    add('Soru İstatistikleri', qs, [10, 70, 11, 8, 11]);
     const d = new Date(), z = n => (n < 10 ? '0' : '') + n;
     XLSX.writeFile(wb, 'sinav-notlari-' + d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + '.xlsx');
   } catch (e) { toast(e.message.indexOf('yüklenemedi') >= 0 ? 'Excel oluşturucu yüklenemedi. İnternet bağlantınızı kontrol edip tekrar deneyin.' : e.message); }
   finally { $('oXlsx').disabled = false; }
 };
-
-/* ---------- Modüller (yönetici) ---------- */
-function renderModules() {
-  const M = T.modules, ml = $('mList'); ml.innerHTML = '';
-  $('mCount').textContent = M.length + ' modül';
-  ml.appendChild(el('tr', {}, ['No', 'Modül', 'Soru (aktif)', 'Sınavlar', 'Eğitmenler', ''].map(h => el('th', { text: h }))));
-  if (!M.length) ml.appendChild(el('tr', {}, [el('td', { colspan: '6', cls: 'muted', text: 'Henüz modül yok.' })]));
-  M.forEach(m => {
-    const empty = !m.questions && !m.exams.length;
-    const del = el('button', { cls: 'small danger', text: 'Sil', onclick: () => delM(m) });
-    if (!empty) { del.disabled = true; del.title = 'İçinde soru ya da sınav olan modül silinemez.'; }
-    ml.appendChild(el('tr', {}, [
-      el('td', { text: m.no == null ? '-' : String(m.no) }), el('td', { text: m.name }),
-      el('td', { text: m.questions + ' (' + m.active + ')' }), el('td', { text: m.exams.join(', ') || '-' }),
-      el('td', { text: m.teachers.join(', ') || '-' }),
-      el('td', { style: 'white-space:nowrap;text-align:right' }, [
-        el('button', { cls: 'small', text: 'Adını değiştir', onclick: () => openM(m) }), ' ', del])]));
-  });
-}
-function openM(m) {
-  T.editM = m || null;
-  $('mmTitle').textContent = m ? 'Modülün adını değiştir' : 'Modül ekle';
-  const used = T.modules.map(x => x.no).filter(n => n != null);
-  $('mNo').value = m ? (m.no == null ? '' : m.no) : (used.length ? Math.max.apply(null, used) + 1 : 1);
-  $('mName').value = m ? m.name : '';
-  $('mNote').textContent = m ? 'Sınavlar, eğitmen atamaları ve geçmiş cevap kayıtlarındaki modül adı da birlikte güncellenir. Soru kimlikleri (örnek: ' + (m.tab.split(' ')[0]) + '-01) değişmez.'
-    : 'Tabloda bu adla boş bir soru sekmesi açılır. Sonra eğitmen atayabilir ve soru ekleyebilirsiniz.';
-  $('mErr').textContent = ''; mPreview(); $('mModal').classList.remove('hidden'); $('mName').focus();
-}
-function mPreview() {
-  const n = Number($('mNo').value), name = $('mName').value.replace(/\s+/g, ' ').trim();
-  $('mPrev').textContent = n >= 1 && n <= 99 && name ? 'Sekme adı: M' + (n < 10 ? '0' + n : n) + ' ' + name : '';
-}
-$('mNo').oninput = mPreview; $('mName').oninput = mPreview;
-$('newM').onclick = () => openM(null);
-$('mCancel').onclick = () => $('mModal').classList.add('hidden');
-$('mSave').onclick = async () => {
-  const no = Number($('mNo').value), name = $('mName').value.trim();
-  if (!name) { $('mErr').textContent = 'Modül adı boş olamaz.'; return; }
-  $('mSave').disabled = true; $('mErr').textContent = '';
-  try {
-    const r = T.editM ? await call('aApiRenameModule', T.code, T.editM.tab, no, name) : await call('aApiAddModule', T.code, no, name);
-    $('mModal').classList.add('hidden');
-    toast(T.editM ? 'Modül güncellendi: ' + r.tab : 'Modül eklendi: ' + r.tab);
-    await refreshModules(T.editM && T.tab === T.editM.tab ? r.tab : T.tab);
-  } catch (e) { $('mErr').textContent = e.message; } finally { $('mSave').disabled = false; }
-};
-async function delM(m) {
-  if (!await ask('Modülü sil', m.tab + ' modülü ve tablodaki boş soru sekmesi silinecek. Eğitmen atamalarından da kaldırılır.', 'Sil')) return;
-  try { await call('aApiDeleteModule', T.code, m.tab); toast('Silindi.'); await refreshModules(T.tab); } catch (e) { toast(e.message); }
-}
-async function refreshModules(keep) {
-  const d = await call('tApiLogin', T.code);
-  fillTabs(d.tabs, keep);
-  T.modules = await call('aApiModules', T.code); renderModules();
-}
 
 /* ---------- Kişiler (yönetici) ---------- */
 $('sSearch').oninput = () => renderPeople();
@@ -969,18 +1106,18 @@ function renderPeople() {
     .sort((a, b) => a.name.localeCompare(b.name, 'tr'));
   $('sCount').textContent = P.students.length + ' öğrenci';
   const sl = $('sList'); sl.innerHTML = '';
-  sl.appendChild(el('tr', {}, ['Ad Soyad', 'E-posta', 'Kod', 'Açıklama', ''].map(h => el('th', { text: h }))));
-  if (!list.length) sl.appendChild(el('tr', {}, [el('td', { colspan: '5', cls: 'muted', text: P.students.length ? 'Aramaya uyan öğrenci yok.' : 'Henüz öğrenci yok. Tek tek ekleyin ya da Excel listesini içe aktarın.' })]));
+  sl.appendChild(el('tr', {}, ['Kayıt No', 'Ad Soyad', 'E-posta', 'Kod', 'Açıklama', ''].map(h => el('th', { text: h }))));
+  if (!list.length) sl.appendChild(el('tr', {}, [el('td', { colspan: '6', cls: 'muted', text: P.students.length ? 'Aramaya uyan öğrenci yok.' : 'Henüz öğrenci yok. Tek tek ekleyin ya da Excel listesini içe aktarın.' })]));
   list.forEach(x => sl.appendChild(el('tr', {}, [
-    el('td', { text: x.name }), el('td', { text: x.email }), el('td', { cls: 'code', text: x.code }), el('td', { text: x.note }),
+    el('td', { text: 'K' + String(x.no).padStart(4, '0') }), el('td', { text: x.name }), el('td', { text: x.email }), el('td', { cls: 'code', text: x.code }), el('td', { text: x.note }),
     el('td', { style: 'white-space:nowrap;text-align:right' }, [
       el('button', { cls: 'small', text: 'Düzenle', onclick: () => openS(x) }), ' ',
       el('button', { cls: 'small', text: 'Yeni kod', onclick: () => regenS(x) }), ' ',
       el('button', { cls: 'small danger', text: 'Sil', onclick: () => delS(x) })])])));
   const tl = $('tList'); tl.innerHTML = '';
-  tl.appendChild(el('tr', {}, ['Ad Soyad', 'Rol', 'Modüller', 'Kod', 'Açıklama', ''].map(h => el('th', { text: h }))));
+  tl.appendChild(el('tr', {}, ['Ad Soyad', 'Rol', 'Sınavlar', 'Kod', 'Açıklama', ''].map(h => el('th', { text: h }))));
   P.teachers.forEach(x => tl.appendChild(el('tr', {}, [
-    el('td', { text: x.name }), el('td', { text: x.role }), el('td', { text: x.role === 'Yönetici' ? 'Tümü' : (x.tabs || '-') }),
+    el('td', { text: x.name }), el('td', { text: x.role }), el('td', { text: x.role === 'Yönetici' ? 'Tümü' : (x.exams.join(', ') || '-') }),
     el('td', { cls: 'code', text: x.code }), el('td', { text: x.note }),
     el('td', { style: 'white-space:nowrap;text-align:right' }, [
       el('button', { cls: 'small', text: 'Düzenle', onclick: () => openT(x) }), ' ',
@@ -1025,23 +1162,17 @@ function openT(x) {
   T.editT = x || null;
   $('tmTitle').textContent = x ? 'Kişiyi düzenle' : 'Eğitmen ekle';
   $('tName').value = x ? x.name : ''; $('tNote').value = x ? x.note : ''; $('tRole').value = x ? x.role : 'Eğitmen';
-  const have = x ? String(x.tabs || '').split(',').map(v => v.trim()) : [];
-  const box = $('tMods'); box.innerHTML = '';
-  T.people.tabs.forEach(t => { const c = el('input', { type: 'checkbox', value: t }); c.checked = have.indexOf(t) >= 0; box.appendChild(el('label', {}, [c, t])); });
-  if (!T.people.tabs.length) box.appendChild(el('div', { cls: 'muted', text: 'Henüz modül sekmesi yok.' }));
   $('tErr').textContent = ''; roleUi(); $('tModal').classList.remove('hidden'); $('tName').focus();
 }
 function roleUi() {
   const adm = $('tRole').value === 'Yönetici';
-  $('tModsBox').classList.toggle('hidden', adm);
-  $('tRoleHint').textContent = adm ? 'Yönetici tüm modülleri görür; eğitmen ekleyebilir ve öğrenci listesini yönetebilir.' : 'Eğitmen yalnızca seçilen modüllerde soru ekler, sınav ayarlarını değiştirir ve istatistikleri görür.';
+  $('tRoleHint').textContent = adm ? 'Yönetici bütün sınavları görür; eğitmen ekleyebilir ve öğrenci listesini yönetebilir.' : 'Eğitmen kendi oluşturduğu sınavları ve sizin sınav ayarlarından yetki verdiğiniz sınavları yönetir.';
 }
 $('tRole').onchange = roleUi;
 $('newT').onclick = () => openT(null);
 $('tCancel').onclick = () => $('tModal').classList.add('hidden');
 $('tSave').onclick = async () => {
-  const d = { code: T.editT ? T.editT.code : '', name: $('tName').value.trim(), role: $('tRole').value, note: $('tNote').value.trim(),
-    tabs: Array.from($('tMods').querySelectorAll('input:checked')).map(c => c.value) };
+  const d = { code: T.editT ? T.editT.code : '', name: $('tName').value.trim(), role: $('tRole').value, note: $('tNote').value.trim() };
   $('tSave').disabled = true; $('tErr').textContent = '';
   try {
     const r = await call('aApiSaveTeacher', T.code, d, !T.editT);
@@ -1063,21 +1194,21 @@ const IMP = {
        guess: { name: /^(adsoyad|adisoyadi|adsoyadi|isimsoyisim|isim|ad|adi|name|fullname|ogrenci|ogrenciadi|katilimci)$/, surname: /^(soyad|soyadi|soyisim|surname|lastname)$/,
                 email: /(eposta|mail)/, code: /^(kod|kodu|ogrencino|ogrencinumarasi|okulno|numara|no|tc|id|sicil)/, note: /^(not|aciklama|grup|sinif|sube)/ },
        tpl: [['Ad', 'Soyad', 'E-posta', 'Açıklama'], ['Ayşe', 'Yılmaz', 'ayse@ornek.com', 'Grup A']] },
-  q: { title: 'Soruları içe aktar', intro: 'Her satır bir soru. Tip: Çoktan seçmeli / Doğru/Yanlış / Kısa cevap (ÇS, DY, Kısa da olur). Çoktan seçmelide doğru cevap harf (A-E) ya da şıkkın kendisi olabilir. Sorular seçili modüle eklenir.',
+  q: { title: 'Soruları içe aktar', intro: 'Her satır bir soru. Tip: Çoktan seçmeli / Doğru/Yanlış / Kısa cevap / Dosya yükleme (ÇS, DY, Kısa, Dosya da olur). Çoktan seçmelide doğru cevap harf (A-E) ya da şıkkın kendisi olabilir. Dosya yükleme sorusunda doğru cevap boş kalır.',
        fields: [['type', 'Tip', true], ['text', 'Soru metni', true], ['a', 'Şık A'], ['b', 'Şık B'], ['c', 'Şık C'], ['d', 'Şık D'], ['e', 'Şık E'],
-                ['correct', 'Doğru cevap', true], ['alternatives', 'Diğer kabul edilen cevaplar'], ['points', 'Puan'], ['topic', 'Konu'], ['attachment', 'Ek dosya linki'], ['active', 'Aktif'], ['id', 'Soru ID (boş: otomatik)']],
+                ['correct', 'Doğru cevap'], ['alternatives', 'Diğer kabul edilen cevaplar'], ['points', 'Puan'], ['topic', 'Konu'], ['attachment', 'Ek dosya linki'], ['active', 'Aktif'], ['instructions', 'Talimatlar'], ['fileTypes', 'Dosya türleri'], ['id', 'Soru ID (boş: otomatik)']],
        guess: { type: /^(tip|tur|soruturu|type)$/, text: /^(soru|sorumetni|metin|question)$/, a: /^(a|sika|secenekA)$/i, b: /^(b|sikb)$/, c: /^(c|sikc)$/, d: /^(d|sikd)$/, e: /^(e|sike)$/,
                 correct: /^(dogrucevap|cevap|dogru|answer|cevapanahtari)$/, alternatives: /(alternatif|digerkabul|kabuledilen)/, points: /^(puan|point)/, topic: /^(konu|topic)/,
-                attachment: /^(ek|ekdosya|eklink|dosya|link)/, active: /^(aktif|active)/, id: /^(soruid|id|kod)$/ },
+                attachment: /^(ek|ekdosya|eklink|dosya$|link)/, active: /^(aktif|active)/, instructions: /^(talimat|yonerge)/, fileTypes: /^(dosyatur|izinli|kabuledilendosya)/, id: /^(soruid|id|kod)$/ },
        tpl: [['Tip', 'Soru metni', 'Şık A', 'Şık B', 'Şık C', 'Şık D', 'Şık E', 'Doğru cevap', 'Diğer kabul edilen cevaplar', 'Puan', 'Konu', 'Ek dosya linki', 'Aktif'],
              ['Çoktan seçmeli', 'ARP protokolünün görevi nedir?', 'Alan adını IP adresine çevirmek', 'IP adresine karşılık gelen MAC adresini bulmak', 'Port taramak', '', '', 'B', '', '10', 'ARP', '', 'Evet'],
              ['Doğru/Yanlış', 'UDP bağlantı kurmadan veri gönderir.', '', '', '', '', '', 'D', '', '5', 'TCP/UDP', '', 'Evet'],
              ['Kısa cevap', '192.168.10.77/27 adresinin ağ adresi nedir?', '', '', '', '', '', '192.168.10.64', '192.168.10.64/27', '10', 'Subnetting', '', 'Evet']] }
 };
-function openImport(kind) {
-  T.imp = { kind: kind, rows: null, header: null };
+function openImport(kind, examId) {
+  T.imp = { kind: kind, exam: examId || '', rows: null, header: null };
   const cfg = IMP[kind];
-  $('imTitle').textContent = cfg.title + (kind === 'q' ? ' · ' + T.tab : '');
+  $('imTitle').textContent = cfg.title + (examId ? ' · ' + examId : '');
   $('imIntro').textContent = cfg.intro;
   $('iFile').value = ''; $('iPaste').value = ''; $('iErr').textContent = '';
   impStep(1); $('iModal').classList.remove('hidden');
@@ -1088,26 +1219,30 @@ function impStep(n) {
   $('iDl').classList.toggle('hidden', !(n === 3 && T.imp.kind === 's' && T.imp.added && T.imp.added.length));
 }
 $('impS').onclick = () => openImport('s');
-$('impQ').onclick = () => openImport('q');
+$('impQ').onclick = () => openImport('q', '');
+$('dImp').onclick = () => openImport('q', T.exam.id);
 $('iClose').onclick = () => $('iModal').classList.add('hidden');
 $('iBack').onclick = () => impStep(1);
 /* Biçimlendirilmiş Excel şablonu: açılır listeler, açıklamalar, örnekler ve kullanım sayfası. */
 const TPL = {
   q: { file: 'soru-sablonu.xlsx', sheet: 'Sorular', req: ['Tip', 'Soru metni', 'Doğru cevap'],
-    cols: [['Tip', 17, 'Zorunlu. Listeden seçin: Çoktan seçmeli, Doğru/Yanlış ya da Kısa cevap.'],
+    cols: [['Tip', 17, 'Zorunlu. Listeden seçin: Çoktan seçmeli, Doğru/Yanlış, Kısa cevap ya da Dosya yükleme.'],
       ['Soru metni', 50, 'Zorunlu. Hücrede alt satıra geçmek için Alt+Enter (Mac: Ctrl+Option+Enter).'],
       ['Şık A', 24, 'Yalnızca çoktan seçmeli. En az A ve B dolu olmalı.'], ['Şık B', 24], ['Şık C', 24], ['Şık D', 24], ['Şık E', 24],
-      ['Doğru cevap', 18, 'Zorunlu.\nÇoktan seçmeli: doğru şıkkın harfi (A-E).\nDoğru/Yanlış: D ya da Y.\nKısa cevap: beklenen cevap.'],
+      ['Doğru cevap', 18, 'Dosya yükleme dışında zorunlu.\nÇoktan seçmeli: doğru şıkkın harfi (A-E).\nDoğru/Yanlış: D ya da Y.\nKısa cevap: beklenen cevap.'],
       ['Diğer kabul edilen cevaplar', 28, 'Yalnızca kısa cevap. Alternatifleri | ile ayırın.'],
       ['Puan', 8, '1 ve üzeri tam sayı; boşsa 1. Öneri: kolay 5, orta 10, zor 15-20.'],
       ['Konu', 18, 'İsteğe bağlı. İstatistiklerde hangi konuda zorlanıldığını gösterir.'],
       ['Ek dosya linki', 26, 'İsteğe bağlı. https:// ile başlayan link. Dosyayı panelden de yükleyebilirsiniz.'],
-      ['Aktif', 9, 'Evet: sınavlara gelir. Hayır: kaydedilir ama gelmez. Boş: Evet.']],
-    lists: { A: '"Çoktan seçmeli,Doğru/Yanlış,Kısa cevap"', M: '"Evet,Hayır"' }, whole: 'J',
+      ['Aktif', 9, 'Evet: sınavlara gelir. Hayır: kaydedilir ama gelmez. Boş: Evet.'],
+      ['Talimatlar', 40, 'İsteğe bağlı. Öğrenci soruyu açınca görür.'],
+      ['Dosya türleri', 22, 'Yalnızca dosya yükleme. Örnek: pdf, zip, pcap. Boşsa yaygın türler kabul edilir.']],
+    lists: { A: '"Çoktan seçmeli,Doğru/Yanlış,Kısa cevap,Dosya yükleme"', M: '"Evet,Hayır"' }, whole: 'J',
     examples: [['Çoktan seçmeli', 'ARP protokolünün görevi nedir?', 'Alan adını IP adresine çevirmek', 'IP adresine karşılık gelen MAC adresini bulmak', 'Port taramak', 'IP adresi dağıtmak', '', 'B', '', 10, 'ARP', '', 'Evet'],
       ['Doğru/Yanlış', 'UDP, veri göndermeden önce bağlantı kurar.', '', '', '', '', '', 'Y', '', 5, 'TCP/UDP', '', 'Evet'],
       ['Kısa cevap', '192.168.10.77/27 adresinin ait olduğu ağın adresi nedir? Yalnızca adresi yazın.', '', '', '', '', '', '192.168.10.64', '192.168.10.64/27', 10, 'Subnetting', '', 'Evet'],
-      ['Kısa cevap', 'Aşağıdaki çıktıda açık olan SSH portu kaçtır?\n\nPORT     STATE SERVICE\n2222/tcp open  ssh\n80/tcp   open  http', '', '', '', '', '', '2222', '', 15, 'Port tarama', '', 'Evet']],
+      ['Kısa cevap', 'Aşağıdaki çıktıda açık olan SSH portu kaçtır?\n\nPORT     STATE SERVICE\n2222/tcp open  ssh\n80/tcp   open  http', '', '', '', '', '', '2222', '', 15, 'Port tarama', '', 'Evet'],
+      ['Dosya yükleme', 'Verilen trafikteki saldırıyı tespit edip raporlayın.', '', '', '', '', '', '', '', 30, 'Trafik analizi', '', 'Evet', 'Bulguları ekran görüntüleriyle destekleyin. En fazla 2 sayfa.', 'pdf, docx']],
     guide: ['Soru şablonu: nasıl doldurulur', '',
       'Sorularınızı ilk sayfadaki (Sorular) tabloya yazın; her satır bir soru. Örnekler için "Örnekler" sayfasına bakın.',
       'Kırmızı başlıklı sütunlar zorunludur. Başlık hücresine gelince kısa açıklama görünür.', '',
@@ -1115,13 +1250,14 @@ const TPL = {
       '• Çoktan seçmeli: Şık A ve Şık B\'yi doldurun (en fazla E). Doğru cevap sütununa doğru şıkkın harfini yazın (A-E).',
       '• Doğru/Yanlış: Şık sütunlarını boş bırakın. Doğru cevap: D (doğru) ya da Y (yanlış).',
       '• Kısa cevap: Şıkları boş bırakın. Beklenen cevabı yazın; başka yazımları "Diğer kabul edilen cevaplar" sütununa | ile ayırarak ekleyin.',
-      '   Büyük/küçük harf, boşluk ve Türkçe karakter farkı önemsenmez; sayılar sayı olarak karşılaştırılır (62 = 62,0).', '',
+      '   Büyük/küçük harf, boşluk ve Türkçe karakter farkı önemsenmez; sayılar sayı olarak karşılaştırılır (62 = 62,0).',
+      '• Dosya yükleme: Doğru cevabı boş bırakın. Talimatlar ve Dosya türleri sütunlarını doldurun. Bu soruları siz puanlarsınız.', '',
       '#Puan',
-      '• Her soru ya tam puan ya da 0 alır. Not: aldığı puan ÷ kendisine gelen soruların toplam puanı × 100.',
+      '• Otomatik puanlanan sorular ya tam puan ya da 0 alır. Not: aldığı puan ÷ kendisine gelen soruların toplam puanı × 100.',
       '• Öneri: kolay 5, orta 10, zor (senaryo, çıktı yorumlama, hesaplama) 15-20. Rastgele soru seçilen sınavlarda en adili tüm sorulara aynı puanı vermektir.', '',
       '#İçe aktarma',
-      '• Dosyayı .xlsx olarak kaydedin. Panelde Sorular > "Excel / CSV\'den içe aktar" > dosyayı seçin > Oku > İçe aktar.',
-      '• Sorular panelde seçili olan modüle eklenir; soru kimlikleri otomatik verilir.',
+      '• Dosyayı .xlsx olarak kaydedin. Panelde sınavın içinde > "Excel / CSV\'den içe aktar" > dosyayı seçin > Oku > İçe aktar.',
+      '• Sorular, içe aktarmayı açtığınız sınavın sonuna eklenir; soru kimlikleri otomatik verilir.',
       '• Hatalı satırlar atlanır ve nedeni gösterilir; diğerleri eklenir.',
       '• Yalnızca ilk sayfa okunur; "Örnekler" ve bu sayfa içe aktarılmaz.'] },
   s: { file: 'ogrenci-sablonu.xlsx', sheet: 'Öğrenciler', req: ['Ad Soyad'],
@@ -1271,7 +1407,7 @@ function impMapped() {
   const get = (r, k) => m[k] >= 0 ? String(r[m[k]] == null ? '' : r[m[k]]).trim() : '';
   if (T.imp.kind === 's') return T.imp.rows.map(r => ({ name: (get(r, 'name') + ' ' + get(r, 'surname')).trim(), email: get(r, 'email'), code: get(r, 'code'), note: get(r, 'note') }));
   return T.imp.rows.map(r => ({ id: get(r, 'id'), type: get(r, 'type'), text: get(r, 'text'), options: ['a', 'b', 'c', 'd', 'e'].map(k => get(r, k)),
-    correct: get(r, 'correct'), alternatives: get(r, 'alternatives'), points: get(r, 'points'), topic: get(r, 'topic'), attachment: get(r, 'attachment'), active: get(r, 'active') }));
+    correct: get(r, 'correct'), alternatives: get(r, 'alternatives'), points: get(r, 'points'), topic: get(r, 'topic'), attachment: get(r, 'attachment'), active: get(r, 'active'), instructions: get(r, 'instructions'), fileTypes: get(r, 'fileTypes') }));
 }
 function renderImpPreview() {
   const items = impMapped(), t = $('iPrev'); t.innerHTML = '';
@@ -1290,7 +1426,7 @@ $('iDo').onclick = async () => {
   if (!items.length) { $('iErr').textContent = 'Aktarılacak satır yok.'; return; }
   $('iDo').disabled = true; $('iErr').textContent = ''; busy(true);
   try {
-    const r = T.imp.kind === 's' ? await call('aApiAddStudents', T.code, items) : await call('tApiImportQuestions', T.code, T.tab, items);
+    const r = T.imp.kind === 's' ? await call('aApiAddStudents', T.code, items) : await call('tApiImportQuestions', T.code, T.imp.exam, items);
     T.imp.added = r.added;
     $('iResult').innerHTML = '';
     $('iResult').appendChild(el('div', { cls: 'ok', text: r.added.length + (T.imp.kind === 's' ? ' öğrenci eklendi.' : ' soru eklendi.') }));
@@ -1302,12 +1438,12 @@ $('iDo').onclick = async () => {
       r.added.forEach(a => t.appendChild(el('tr', {}, [el('td', { text: a.name }), el('td', { cls: 'code', text: a.code })])));
     }
     impStep(3);
-    if (T.imp.kind === 's') await reloadPeople(); else { T.questions = await call('tApiQuestions', T.code, T.tab); renderQuestions(); }
+    if (T.imp.kind === 's') await reloadPeople(); else await loadView();
   } catch (e) { $('iErr').textContent = e.message; }
   finally { $('iDo').disabled = false; busy(false); }
 };
 $('iDl').onclick = () => downloadCsv('yeni-ogrenci-kodlari.csv', ['Ad Soyad', 'E-posta', 'Kod', 'Açıklama'], T.imp.added.map(a => [a.name, a.email, a.code, a.note]));
-document.addEventListener('keydown', e => { if (e.key === 'Escape') ['qModal', 'eModal', 'sModal', 'tModal', 'iModal', 'mModal', 'gModal'].forEach(id => $(id).classList.add('hidden')); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') ['qModal', 'eModal', 'sModal', 'tModal', 'iModal', 'kModal', 'gModal'].forEach(id => $(id).classList.add('hidden')); });
 </script>
 
 </body>

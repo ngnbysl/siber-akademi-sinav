@@ -3,19 +3,23 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { migrate } = require('./migrate');
 
 const HEADERS = {
-  'Sınavlar': ['Sınav Kodu', 'Sınav Başlığı', 'Soru Sekmesi', 'Süre (dk)', 'Soru Sayısı', 'Açılış', 'Kapanış', 'Aktif', 'Soruları Karıştır', 'Şıkları Karıştır', 'Açıklama (öğrenci görür)'],
-  'Öğrenciler': ['Öğrenci Kodu', 'Ad Soyad', 'E-posta', 'Açıklama'],
-  'Eğitmenler': ['Giriş Kodu', 'Ad Soyad', 'Rol', 'Modüller', 'Açıklama']
+  'Sınavlar': ['Sınav Kodu', 'Sınav Başlığı', 'Soru Sekmesi', 'Süre (dk)', 'Soru Sayısı', 'Açılış', 'Kapanış', 'Aktif', 'Soruları Karıştır', 'Şıkları Karıştır', 'Açıklama (öğrenci görür)',
+    'Sorular (sırasıyla)', 'Eğitmenler', 'Kurallar'],
+  'Öğrenciler': ['Öğrenci Kodu', 'Ad Soyad', 'E-posta', 'Açıklama', 'Kayıt No'],
+  'Eğitmenler': ['Giriş Kodu', 'Ad Soyad', 'Rol', '', 'Açıklama']
 };
-const MODULE_HEADER = ['Soru ID', 'Tip', 'Soru Metni', 'Ek Dosya (link)', 'Şık A', 'Şık B', 'Şık C', 'Şık D', 'Şık E', 'Doğru Cevap', 'Diğer Kabul Edilen Cevaplar', 'Puan', 'Konu', 'Aktif'];
-const MODULES = ['M01 Siber Güvenliğin Temelleri', 'M02 Ağ Temelleri ve Güvenliği', 'M03 Web Uygulamaları Güvenliği', 'M04 Bilişim Hukuku',
-  'M05 İşletim Sistemleri ve Güvenliği', 'M06 Zafiyet Tarama ve Saldırı Yöntemleri'];
+const QUESTION_HEADER = ['Soru ID', 'Tip', 'Soru Metni', 'Ek Dosya (link)', 'Şık A', 'Şık B', 'Şık C', 'Şık D', 'Şık E', 'Doğru Cevap', 'Diğer Kabul Edilen Cevaplar', 'Puan', 'Konu', 'Aktif',
+  'Talimat', 'İzinli Dosya Türleri', 'Ekleyen'];
+HEADERS['Sorular'] = QUESTION_HEADER;
 const TAIL = {
-  'Sonuçlar': ['Teslim Zamanı', 'Sınav Kodu', 'Öğrenci Kodu', 'Ad Soyad', 'Puan', 'Toplam Puan', 'Yüzde', 'Doğru', 'Yanlış', 'Boş', 'Süre (dk)', 'Teslim Şekli'],
-  'Cevaplar': ['Teslim Zamanı', 'Sınav Kodu', 'Öğrenci Kodu', 'Soru Sekmesi', 'Soru ID', 'Verilen Cevap', 'Doğru Cevap', 'Sonuç (1 doğru, 0 değil)', 'Alınan Puan'],
-  'Oturumlar': ['Öğrenci Kodu', 'Sınav Kodu', 'Başlama', 'Bitiş Sınırı', 'Soru Listesi', 'Kayıtlı Cevaplar', 'Durum', 'Son Kayıt']
+  'Sonuçlar': ['Teslim Zamanı', 'Sınav Kodu', 'Öğrenci Kodu', 'Ad Soyad', 'Puan', 'Toplam Puan', 'Yüzde', 'Doğru', 'Yanlış', 'Boş', 'Süre (dk)', 'Teslim Şekli', 'Değerlendirme Bekleyen'],
+  'Cevaplar': ['Teslim Zamanı', 'Sınav Kodu', 'Öğrenci Kodu', 'Soru Sekmesi', 'Soru ID', 'Verilen Cevap', 'Doğru Cevap', 'Sonuç (1 doğru, 0 değil)', 'Alınan Puan', 'Soru Puanı'],
+  'Oturumlar': ['Öğrenci Kodu', 'Sınav Kodu', 'Başlama', 'Bitiş Sınırı', 'Soru Listesi', 'Kayıtlı Cevaplar', 'Durum', 'Son Kayıt', 'Kural Onayı'],
+  'Teslimler': ['Dosya No', 'Yükleme Zamanı', 'Sınav Kodu', 'Öğrenci Kodu', 'Kayıt No', 'Ad Soyad', 'Soru ID', 'Soru No', 'Sürüm', 'Dosya Adı', 'Orijinal Ad', 'Boyut (bayt)', 'SHA-256'],
+  'Değerlendirme': ['Sınav Kodu', 'Öğrenci Kodu', 'Soru ID', 'Puan', 'Not', 'Değerlendiren', 'Zaman']
 };
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -28,9 +32,7 @@ function ensureInitialData(book, dataDir) {
     book.insertSheet(name).appendRow(header);
     created = true;
   };
-  const fresh = book.getSheets().length === 0;
   Object.keys(HEADERS).forEach(n => need(n, HEADERS[n]));
-  if (fresh) MODULES.forEach(n => need(n, MODULE_HEADER));
   Object.keys(TAIL).forEach(n => need(n, TAIL[n]));
 
   const t = book.getSheetByName('Eğitmenler');
@@ -47,6 +49,7 @@ function ensureInitialData(book, dataDir) {
     created = true;
   }
   if (created) book.flush();
+  migrate(book, dataDir);
 }
 
-module.exports = { ensureInitialData, HEADERS, MODULE_HEADER, TAIL, MODULES };
+module.exports = { ensureInitialData, HEADERS, TAIL };

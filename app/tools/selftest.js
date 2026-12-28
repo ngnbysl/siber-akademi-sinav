@@ -1,106 +1,171 @@
 'use strict';
-// Depolama katmanı ve sunucu mantığı için otomatik test. Geçici bir veritabanında çalışır: node app/tools/selftest.js
-const fs = require('fs'), os = require('os'), path = require('path'), assert = require('assert');
-const { Book } = require('../store');
-const { createRuntime } = require('../gas');
-const { ensureInitialData } = require('../init');
+// Otomatik test. Geçici bir veritabanında ve kapıda gerçek sunucuyu çalıştırır: node tools/selftest.js
+const fs = require('fs'), os = require('os'), path = require('path'), assert = require('assert'), crypto = require('crypto');
+const { DatabaseSync } = require('node:sqlite');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sinav-test-'));
-const open = () => {
-  const b = new Book(path.join(dir, 't.db'), 'Europe/Istanbul'); ensureInitialData(b, dir);
-  return { b, rt: createRuntime({ book: b, codeFile: path.join(__dirname, '..', 'Code.gs'), uploadDir: path.join(dir, 'up'), baseUrl: () => 'https://ornek.test' }) };
-};
-let { b, rt } = open();
-let C = (n, ...a) => rt.call(n, a);
-const reopen = () => { b.close(); ({ b, rt } = open()); C = (n, ...a) => rt.call(n, a); };
-const admin = fs.readFileSync(path.join(dir, 'ILK-YONETICI-KODU.txt'), 'utf8').match(/: ([A-Z0-9]+)/)[1];
-const M02 = 'M02 Ağ Temelleri ve Güvenliği';
 
-// Kişiler
-const added = C('aApiAddStudents', admin, [{ name: 'Ayşe Yılmaz', email: 'a@x.com' }, { name: 'Can Tan', code: 'can-01' }, { name: 'Tekrar', email: 'A@x.com' }]);
-assert.strictEqual(added.added.length, 2); assert.strictEqual(added.skipped.length, 1);
-const ayse = added.added[0].code; assert.match(ayse, /^[A-Z2-9]{6}$/);
-const egt = C('aApiSaveTeacher', admin, { name: 'Zeynep', role: 'Eğitmen', tabs: [M02] }, true).code;
-assert.deepStrictEqual(C('tApiLogin', egt).tabs, [M02]);
-C('aApiDeleteStudent', admin, 'CAN-01');
-assert.deepStrictEqual(C('aApiPeople', admin).students.map(s => s.name), ['Ayşe Yılmaz']);
-assert.throws(() => C('aApiPeople', egt), /yönetici/);
-
-// Sorular ve formül enjeksiyonu
-C('tApiSaveQuestion', egt, M02, { isNew: true, type: 'Kısa cevap', text: '=HYPERLINK("x")', correct: '62', points: 10, active: true });
-C('tApiSaveQuestion', egt, M02, { isNew: true, type: 'Çoktan seçmeli', text: 'OSI 3?', options: ['Veri', 'Ağ', 'Taşıma'], correct: 'B', points: 10, active: true });
-C('tApiSaveQuestion', egt, M02, { isNew: true, type: 'Doğru/Yanlış', text: 'UDP bağlantısızdır.', correct: 'D', points: 5, active: true });
-const qs = C('tApiQuestions', egt, M02);
-assert.strictEqual(qs.length, 3); assert.strictEqual(qs[0].text, '=HYPERLINK("x")');
-C('tApiDeleteQuestion', egt, M02, 'M02-03');
-assert.strictEqual(C('tApiQuestions', egt, M02).length, 2);
-C('tApiSaveQuestion', egt, M02, { isNew: true, type: 'Doğru/Yanlış', text: 'UDP bağlantısızdır.', correct: 'D', points: 5, active: true });
-
-// Sınav: tarih alanları İstanbul saatine göre
-C('tApiSaveExam', egt, M02, { id: 'M02-FINAL', title: 'Modül 02', minutes: 30, count: 2, open: '2026-01-01T09:00', close: '', active: true, shuffleQ: true, shuffleO: true, desc: '' }, true);
-const ex = C('tApiExams', egt, M02).exams[0];
-assert.strictEqual(ex.open, '2026-01-01T09:00');
-
-// Yeniden açınca veri aynen gelmeli
-reopen();
-assert.strictEqual(C('tApiQuestions', admin, M02).length, 3);
-assert.strictEqual(C('tApiExams', admin, M02).exams[0].open, '2026-01-01T09:00');
-
-// Öğrenci akışı
-const st = C('apiStart', ayse, 'M02-FINAL');
-assert.strictEqual(st.questions.length, 2);
-const ans = {};
-st.questions.forEach(q => { ans[q.key] = q.type === 'Kısa cevap' ? ' 62 ' : q.type === 'Çoktan seçmeli' ? 'B' : 'D'; });
-C('apiSave', ayse, 'M02-FINAL', ans);
-reopen();
-assert.deepStrictEqual(C('apiStart', ayse, 'M02-FINAL').saved, Object.fromEntries(Object.entries(ans).map(([k, v]) => [k, v])));
-C('apiSubmit', ayse, 'M02-FINAL', ans, false);
-assert.strictEqual(C('apiLogin', ayse).exams[0].status, 'tamamlandi');
-const ov = C('aApiOverview', admin);
-assert.strictEqual(ov.students[0].grades[M02].pct, 100);
-assert.strictEqual(ov.results.length, 1);
-
-// Modüller: ekle, yeniden adlandır (bağlantılar güncellenir), sil
-assert.strictEqual(C('aApiAddModule', admin, 7, 'Bulut Güvenliği').tab, 'M07 Bulut Güvenliği');
-assert.throws(() => C('aApiAddModule', admin, 7, 'Başka'), /zaten var/);
-C('aApiRenameModule', admin, M02, 2, 'Ağ Güvenliği');
-reopen();
-const tabs = C('tApiLogin', admin).tabs;
-assert.ok(tabs.indexOf('M02 Ağ Güvenliği') >= 0 && tabs.indexOf(M02) < 0);
-assert.deepStrictEqual(C('tApiLogin', egt).tabs, ['M02 Ağ Güvenliği']);
-assert.strictEqual(C('tApiExams', admin, 'M02 Ağ Güvenliği').exams.length, 1);
-assert.strictEqual(C('aApiOverview', admin).students[0].grades['M02 Ağ Güvenliği'].pct, 100);
-assert.deepStrictEqual(tabs.slice(-1), ['M07 Bulut Güvenliği']);
-C('aApiDeleteModule', admin, 'M07 Bulut Güvenliği');
-reopen();
-assert.ok(C('tApiLogin', admin).tabs.indexOf('M07 Bulut Güvenliği') < 0);
-assert.throws(() => C('aApiDeleteModule', admin, 'M02 Ağ Güvenliği'), /soru var/);
-
-// Dosya yükleme
-const up = C('tApiUpload', egt, 'M02 Ağ Güvenliği', 'trafik.pcap', 'application/octet-stream', Buffer.from('pcapdata').toString('base64'));
-assert.match(up.url, /^https:\/\/ornek\.test\/dosya\/[a-f0-9]{24}\/M02%20-%20trafik\.pcap$/);
-const id = up.url.split('/')[4];
-assert.strictEqual(fs.readFileSync(path.join(dir, 'up', id, 'M02 - trafik.pcap'), 'utf8'), 'pcapdata');
-
-// Dışarıya kapalı fonksiyonlar
-assert.throws(() => C('generateCodes_'), /Bilinmeyen/);
-assert.throws(() => C('menuGenerateCodes'), /Bilinmeyen/);
-assert.throws(() => C('finalize_'), /Bilinmeyen/);
-
-// Silinen soru: istatistikte görünmez, kimliği yeniden verilmez
+/* ---------- Eski (modüllü) sürümden kalma veritabanı ---------- */
 {
-  const T2 = 'M02 Ağ Güvenliği';
-  const before = C('tApiQuestions', admin, T2).map(q => q.id);
-  const answered = C('tApiResults', admin, T2).questions.map(q => q.id);
-  assert.ok(answered.length > 0);
-  answered.forEach(id => C('tApiDeleteQuestion', admin, T2, id));
-  const left = C('tApiQuestions', admin, T2).map(q => q.id);
-  left.forEach(id => C('tApiDeleteQuestion', admin, T2, id));
-  assert.deepStrictEqual(C('tApiResults', admin, T2).questions, []);
-  assert.ok(C('aApiOverview', admin).questions.every(q => q.text !== '(silinmiş soru)' && q.tab !== T2));
-  const nid = C('tApiSaveQuestion', admin, T2, { isNew: true, type: 'Kısa cevap', text: 'Yeni', correct: '1', points: 5, active: true }).id;
-  assert.ok(answered.indexOf(nid) < 0, 'cevaplanmış silinen kimlik yeniden verildi: ' + nid);
-  assert.deepStrictEqual(C('tApiResults', admin, T2).questions, []);
+  const db = new DatabaseSync(path.join(dir, 'sinav.db'));
+  db.exec('CREATE TABLE sheets (name TEXT PRIMARY KEY, ord INTEGER NOT NULL); CREATE TABLE rows (sheet TEXT NOT NULL, idx INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (sheet, idx)); CREATE TABLE props (k TEXT PRIMARY KEY, v TEXT);');
+  const now = Date.now(), d = t => ({ $d: t });
+  const mc = (id, text) => [id, 'Çoktan seçmeli', text, '', 'x', 'y', '', '', '', 'B', '', 10, '', true];
+  const S = {
+    'Sınavlar': [['Sınav Kodu'], ['M01-F', 'Eski 1', 'M01 Temel', 30, '', '', '', true, false, false, ''], ['M02-F', 'Eski 2', 'M02 Ağ', 30, '', '', '', true, false, false, '']],
+    'Öğrenciler': [['Öğrenci Kodu'], ['ESKI01', 'Şule Işık', 's@x.com', 'A']],
+    'Eğitmenler': [['Giriş Kodu'], ['YONETICI', 'Yön', 'Yönetici', '', ''], ['EGITMEN2', 'Zeynep', 'Eğitmen', 'M02 Ağ', '']],
+    'M01 Temel': [['Soru ID'], mc('S-1', 'Birinci')], 'M02 Ağ': [['Soru ID'], mc('S-1', 'Aynı kimlik'), mc('M02-02', 'İkinci')],
+    'Sonuçlar': [['Teslim Zamanı'], [d(now), 'M01-F', 'ESKI01', 'Şule Işık', 10, 10, 1, 1, 0, 0, 3, 'Öğrenci teslim etti']],
+    'Cevaplar': [['Teslim Zamanı'], [d(now), 'M01-F', 'ESKI01', 'M01 Temel', 'S-1', 'B) y', 'B) y', 1, 10]],
+    'Oturumlar': [['Öğrenci Kodu'], ['ESKI01', 'M01-F', d(now), d(now), '[{"id":"S-1","o":["A","B"]}]', '{"S-1":"B"}', 'Tamamlandı', d(now)],
+      ['ESKI01', 'M02-F', d(now), d(now + 1800000), '[{"id":"S-1","o":["A","B"]},{"id":"M02-02","o":["A","B"]}]', '{"S-1":"B"}', 'Devam', d(now)]]
+  };
+  Object.keys(S).forEach((n, i) => { db.prepare('INSERT INTO sheets VALUES (?,?)').run(n, i); S[n].forEach((r, k) => db.prepare('INSERT INTO rows VALUES (?,?,?)').run(n, k, JSON.stringify(r))); });
+  db.close();
 }
 
-b.close(); fs.rmSync(dir, { recursive: true, force: true });
-console.log('Sunucu testleri geçti.');
+process.env.DATA_DIR = dir; process.env.PORT = process.env.TEST_PORT || '39127'; process.env.BASE_URL = 'https://ornek.test';
+const { server, book, rt } = require('../server');
+const URL_ = 'http://127.0.0.1:' + process.env.PORT;
+const C = (n, ...a) => rt.call(n, a);
+const post = async (fn, ...a) => (await fetch(URL_ + '/api/' + fn, { method: 'POST', body: JSON.stringify(a) })).json();
+const yukle = async (code, exam, q, name, body) => (await fetch(URL_ + '/yukle', { method: 'POST', headers: { 'X-Giris-Kodu': code, 'X-Sinav': exam, 'X-Soru': q, 'X-Dosya-Adi': encodeURIComponent(name) }, body })).json();
+const setDeadline = (code, exam, ms) => { const s = book.getSheetByName('Oturumlar'); s.data.forEach((r, i) => { if (r[0] === code && r[1] === exam) { r[3] = new Date(Date.now() + ms); s.dirty.add(i); } }); };
+const A = 'YONETICI';
+
+(async () => {
+  /* Eski veriden geçiş */
+  assert.deepStrictEqual(C('tApiQuestions', A, '').map(q => q.id), ['S-1', 'S-1-2', 'M02-02']);
+  assert.deepStrictEqual(C('tApiQuestions', A, 'M02-F').map(q => [q.no, q.id]), [[1, 'S-1-2'], [2, 'M02-02']]);
+  assert.deepStrictEqual(C('tApiExams', 'EGITMEN2').exams.map(e => e.id), ['M02-F']);
+  assert.throws(() => C('tApiQuestions', 'EGITMEN2', 'M01-F'), /yetkiniz/);
+  const eski = C('apiStart', 'ESKI01', 'M02-F');
+  assert.deepStrictEqual(eski.saved, { 'S-1-2': 'B' });
+  C('apiSubmit', 'ESKI01', 'M02-F', { 'S-1-2': 'B', 'M02-02': 'A' }, false);
+  assert.strictEqual(C('tApiResults', 'EGITMEN2').results[0].score, 10);
+  assert.strictEqual(C('aApiOverview', A).students[0].grades['M01-F'].pct, 100);
+  assert.strictEqual(fs.readdirSync(path.join(dir, 'backups')).filter(f => /^guncelleme-oncesi/.test(f)).length, 1);
+
+  /* Sınav oluştur, soru ekle, havuzdan seç, sırala */
+  const T = C('aApiSaveTeacher', A, { name: 'Ali Hoca', role: 'Eğitmen' }, true).code;
+  const E = C('tApiSaveExam', T, { title: 'Uygulama', minutes: 60, active: true, rules: 'Kopya yasak' }, true).id;
+  assert.strictEqual(E, 'SINAV-01');
+  assert.throws(() => C('tApiSaveExam', 'EGITMEN2', { id: E, title: 'x', minutes: 1 }, false), /bulunamadı/);
+  const q1 = C('tApiSaveQuestion', T, E, { isNew: true, type: 'Dosya yükleme', text: 'Pcap analizi', instructions: 'Rapor yükleyin', fileTypes: '.PDF; pcap', points: 30 }).id;
+  const q2 = C('tApiSaveQuestion', T, E, { isNew: true, type: 'Kısa cevap', text: '=1+1', correct: '2', points: 10 }).id;
+  const q3 = C('tApiSaveQuestion', T, '', { isNew: true, type: 'Dosya yükleme', text: 'Topoloji', fileTypes: 'pdf', points: 20 }).id;
+  assert.throws(() => C('tApiSaveQuestion', T, E, { isNew: true, type: 'Kısa cevap', text: 'x' }), /Doğru cevap/);
+  assert.throws(() => C('tApiSetExamQuestions', T, E, [q1, 'M02-02']), /yetkiniz/);
+  C('tApiSetExamQuestions', T, E, [q3, q1, q2]);
+  assert.deepStrictEqual(C('tApiQuestions', T, E).map(q => [q.no, q.id]), [[1, q3], [2, q1], [3, q2]]);
+  const imp = C('tApiImportQuestions', T, E, [{ type: 'Dosya', text: 'İçe aktarılan', fileTypes: 'zip' }, { type: 'kısa', text: 'cevapsız' }]);
+  assert.deepStrictEqual([imp.added.length, imp.skipped.length], [1, 1]);
+  C('tApiSetExamQuestions', T, E, [q3, q1, q2]);
+
+  /* Öğrenci: kayıt no, kurallar, sıra, talimat */
+  const st = C('aApiAddStudents', A, [{ name: 'Ayşe Çağla Yılmaz' }, { name: 'Can Tan' }]).added;
+  const [ayse, can] = st.map(s => s.code);
+  assert.deepStrictEqual(C('aApiPeople', A).students.map(s => s.no), [1, 2, 3]);
+  C('aApiDeleteStudent', A, can);
+  const can2 = C('aApiAddStudents', A, [{ name: 'Can Tan' }]).added[0].code;
+  assert.strictEqual(C('aApiPeople', A).students[2].no, 4, 'silinen kayıt numarası yeniden verilmemeli');
+  assert.ok(C('apiLogin', ayse).exams.some(e => e.id === E && e.rules === 'Kopya yasak'));
+  assert.throws(() => C('apiStart', ayse, E), /kabul/);
+  const s = C('apiStart', ayse, E, true);
+  assert.deepStrictEqual(s.questions.map(q => q.key), [q3, q1, q2]);
+  assert.strictEqual(s.questions[1].instructions, 'Rapor yükleyin');
+  assert.ok(!JSON.stringify(s).includes('"correct"'));
+  C('apiStart', can2, E, true);
+
+  /* Yükleme: ad, sürüm, ilişki, reddedilenler */
+  const pdf = crypto.randomBytes(300000);
+  assert.match((await yukle(ayse, E, q1, 'virus.exe', pdf)).error, /türü/);
+  assert.match((await yukle(ayse, E, q2, 'a.pdf', pdf)).error, /yüklenmez/);
+  assert.match((await yukle('YOKYOK', E, q1, 'a.pdf', pdf)).error, /bulunamadı/);
+  assert.match((await yukle(ayse, E, q1, 'bos.pdf', Buffer.alloc(0))).error, /boş/);
+  assert.match((await yukle(ayse, E, q1, 'buyuk.pdf', Buffer.alloc(20 * 1024 * 1024 + 1))).error, /20 MB/);
+  let up = await yukle(ayse, E, q1, '../../ödevim (son).PDF', pdf);
+  assert.strictEqual(up.r.name, 'S02_Ayse-Cagla-Yilmaz_K0002_v1.pdf');
+  up = await yukle(ayse, E, q1, 'yeni.pcap', pdf);
+  assert.strictEqual(up.r.name, 'S02_Ayse-Cagla-Yilmaz_K0002_v2.pcap');
+  await yukle(can2, E, q1, 'kopya.pcap', pdf);
+  assert.strictEqual(C('apiStart', ayse, E).questions[1].file.orig, 'yeni.pcap');
+  await new Promise(r => setTimeout(r, 200));
+  assert.strictEqual(fs.readdirSync(path.join(dir, 'teslimler')).length, 2, 'eski sürüm silinmeli');
+  assert.strictEqual(fs.readdirSync(path.join(dir, 'gecici')).length, 0);
+
+  /* Teslim, bekleyen puan, puanlama */
+  assert.throws(() => C('tApiGrade', T, E, ayse, q1, 10, ''), /henüz/);
+  C('apiSubmit', ayse, E, { [q2]: '2' }, false);
+  assert.match((await yukle(ayse, E, q1, 'gec.pcap', pdf)).error, /oturumu bulunamadı/);
+  const res = () => C('tApiResults', T).results.filter(r => r.code === ayse)[0];
+  assert.deepStrictEqual([res().score, res().total, res().pending, res().right, res().blank], [10, 60, 1, 1, 1]);
+  assert.throws(() => C('tApiGrade', T, E, ayse, q1, 31, ''), /0 ile 30/);
+  assert.throws(() => C('tApiGrade', 'EGITMEN2', E, ayse, q1, 5, ''), /yetkiniz/);
+  C('tApiGrade', T, E, ayse, q1, '25,5', 'İyi');
+  assert.deepStrictEqual([res().score, res().pending], [35.5, 0]);
+  C('tApiGrade', T, E, ayse, q1, 20, 'Düzeltme');
+  assert.strictEqual(res().score, 30);
+  C('tApiGrade', T, E, ayse, q1, '', '');
+  assert.deepStrictEqual([res().score, res().pending], [10, 1]);
+  const sub = C('tApiSubmissions', T, E);
+  assert.strictEqual(sub.rows.length, 4);
+  assert.deepStrictEqual(sub.rows.find(r => r.code === ayse && r.qid === q1).file.same, ['Can Tan']);
+
+  /* Sayfası kapanan öğrencinin sınavı süre bitince teslim edilir */
+  setDeadline(can2, E, -120000);
+  assert.strictEqual(C('tApiResults', T).results.find(r => r.code === can2).how, 'Süre doldu');
+  /* Süre bitmeden başlayan yükleme, oturum kapansa da kabul edilir ve sonuca yansır */
+  {
+    const id = 'f'.repeat(24);
+    const f = { id, size: 1, sha: 'x', orig: 'a.pdf', startedAt: Date.now() - 130000 };
+    rt.ctx.uploadCommit_(can2, E, q3, f, n => { fs.mkdirSync(path.join(dir, 'teslimler', id)); fs.writeFileSync(path.join(dir, 'teslimler', id, n), 'a'); });
+    assert.strictEqual(C('tApiResults', T).results.find(r => r.code === can2).pending, 2);
+    assert.throws(() => rt.ctx.uploadCommit_(can2, E, q3, Object.assign({}, f, { startedAt: Date.now() }), () => {}), /Süre doldu/);
+  }
+
+  /* İndirme: yalnızca yetkili, tek kullanımlık */
+  assert.match((await post('tApiDownload', 'EGITMEN2', { exam: E })).error, /yetkiniz/);
+  assert.match((await post('tApiDownload', ayse, { exam: E })).error, /bulunamadı/);
+  const fid = sub.rows.find(r => r.code === ayse && r.qid === q1).file.id;
+  const link = (await post('tApiDownload', T, { exam: E, file: fid })).r.url;
+  const got = Buffer.from(await (await fetch(URL_ + link)).arrayBuffer());
+  assert.ok(got.equals(pdf));
+  assert.strictEqual((await fetch(URL_ + link)).status, 404);
+  assert.strictEqual((await fetch(URL_ + '/dosya/' + fid + '/' + up.r.name)).status, 404);
+  const zip = Buffer.from(await (await fetch(URL_ + (await post('tApiDownload', T, { exam: E })).r.url)).arrayBuffer());
+  if (process.env.ZIP_CIKTI) fs.writeFileSync(process.env.ZIP_CIKTI, zip);
+  assert.ok(zip.includes('SINAV-01/S02/' + up.r.name) && zip.includes('teslim-listesi.csv'));
+
+  /* Koruma kuralları ve dışarıya kapalı fonksiyonlar */
+  assert.throws(() => C('tApiDeleteQuestion', T, q1), /teslim edilmiş/);
+  assert.throws(() => C('tApiDeleteExam', T, E), /teslim edilmiş/);
+  assert.throws(() => C('uploadCommit_'), /Bilinmeyen/);
+  assert.throws(() => C('finalize_'), /Bilinmeyen/);
+  C('tApiDeleteQuestion', A, 'M02-02');
+  assert.deepStrictEqual(C('tApiQuestions', A, 'M02-F').map(q => q.id), ['S-1-2']);
+  const att = C('tApiUpload', T, 'trafik.pcap', '', Buffer.from('pcap').toString('base64')).url;
+  assert.strictEqual(await (await fetch(URL_ + new URL(att).pathname)).text(), 'pcap');
+
+  /* Kalıcılık: veritabanı yeniden açılınca aynı sonuç */
+  {
+    const { Book } = require('../store');
+    const b2 = new Book(path.join(dir, 'sinav.db'), 'Europe/Istanbul');
+    ['Sorular', 'Teslimler', 'Sonuçlar', 'Sınavlar'].forEach(n => assert.deepStrictEqual(JSON.stringify(b2.getSheetByName(n).data), JSON.stringify(book.getSheetByName(n).data), n));
+    b2.close();
+  }
+
+  /* Sıfırlama: teslimler silinir, yedekte kopyası kalır */
+  const z = await post('sistemiSifirla', A, 'notlar');
+  assert.ok(z.ok, z.error);
+  assert.strictEqual(fs.readdirSync(path.join(dir, 'teslimler')).length, 0);
+  assert.ok(fs.existsSync(path.join(dir, 'backups', 'teslimler', fid, up.r.name)));
+  assert.strictEqual(C('tApiQuestions', T, E).length, 3);
+  assert.ok((await post('sistemiSifirla', A, 'hepsi')).ok);
+  assert.strictEqual(C('tApiExams', A).exams.length, 0);
+
+  server.close(); server.closeAllConnections();
+  fs.rmSync(dir, { recursive: true, force: true });
+  console.log('Bütün testler geçti.');
+  process.exit(0);
+})().catch(e => { console.error('TEST BAŞARISIZ\n', e); process.exit(1); });

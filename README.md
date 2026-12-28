@@ -11,41 +11,48 @@ Kendi sunucunuzda çalışan çevrim içi sınav sistemi. Öğrenciler, eğitmen
 ## Sistemle neler yapılabilir
 
 ### Öğrenci
-- Kendisine verilen giriş koduyla girer; kod yazılırken gizlenir, istenirse gösterilir.
-- Açık olan sınavları listede görür; açılış saatinden önce ve kapanıştan sonra sınava başlayamaz.
-- Sınavda geri sayım görür; sorular arasında ileri-geri gezinir, emin olmadığı soruları işaretleyip sonra döner.
-- Her cevabı birkaç saniye içinde kendiliğinden kaydedilir. Bağlantısı koparsa aynı kodla girip kaldığı yerden, kalan süreyle devam eder.
-- Süre bitince sınav kendiliğinden teslim edilir. Süreyi sunucu tutar; sayfayı yenilemek ya da saati değiştirmek süre kazandırmaz.
-- Teslimden sonra yalnızca "teslim edildi" mesajını görür; puanını ve doğru cevapları görmez.
+- Kendisine verilen giriş koduyla girer ve **sınav listesini** görür. Açılış saatinden önce ve kapanıştan sonra sınava başlayamaz.
+- Başlamadan önce **sınav kurallarını** okuyup kabul eder. Süre bundan sonra işler.
+- Sorular eğitmenin verdiği sırayla gelir. Her soruda metni, **talimatları** ve varsa ek dosyayı görür. Sorular arasında ileri-geri gezinebilir.
+- **Dosya isteyen sorularda dosyasını o sorunun sayfasından yükler** (en fazla 20 MB). "Teslim alındı" yazısını görür, süre bitene kadar dosyasını değiştirebilir, son dosya geçerlidir.
+- Yazdığı cevaplar kendiliğinden kaydedilir. Bağlantısı koparsa aynı kodla girip kalan süreyle devam eder.
+- Süre bitince sınav kendiliğinden teslim edilir. Süre bitmeden başlamış yüklemenin tamamlanması için 5 dakika pay vardır.
 
-### Eğitmen (yalnızca atandığı modüllerde)
-- **Soru ekler, düzenler, siler, pasif yapar.** Üç soru tipi var:
-  - Çoktan seçmeli (2–5 şık)
-  - Doğru/Yanlış
-  - Kısa cevap: büyük/küçük harf, boşluk ve Türkçe karakter farkı önemsenmez, sayılar sayı olarak karşılaştırılır, birden fazla doğru yazım ve düzenli ifade tanımlanabilir
-- Her soruya **puan**, **konu** ve **ek dosya** (pcap, görsel, PDF; en fazla 20 MB) ya da bağlantı ekler.
-- Soruları **Excel/CSV'den toplu içe aktarır**; panelden açılır listeli, açıklamalı hazır Excel şablonu indirilir.
-- **Sınav oluşturur:** süre, soru sayısı (havuzdan her öğrenciye rastgele), açılış/kapanış saati, soruları ve şıkları karıştırma, öğrenciye görünen açıklama, aktif/pasif.
-- **Sonuçları görür:** öğrenci sonuçları (puan, doğru/yanlış/boş, süre, teslim şekli), soru bazında başarı oranları; sonuçları CSV olarak indirir.
-- Panelde **soru ve puanlama kılavuzu** vardır.
+### Eğitmen (kendi oluşturduğu ve yetki verilen sınavlarda)
+- **Sınav oluşturur**, sonra sınavın içine **soru ekler**: yeni soru yazar, havuzdaki sorulardan seçer ya da Excel/CSV'den aktarır. Soruların sırasını oklarla değiştirir.
+- Dört soru tipi var: **Dosya yükleme**, çoktan seçmeli, doğru/yanlış, kısa cevap. Aynı sınavda karışık kullanılabilir.
+- Her soruya talimat, puan, konu ve ek dosya ekler. Dosya sorusunda kabul edilen türleri belirler.
+- **Teslimler ve puanlama:** kimin hangi soruya dosya yüklediğini görür, dosyaları tek tek ya da ZIP olarak indirir, puan ve not girer. Birebir aynı dosyayı teslim edenler işaretlenir.
+- **Sonuçlar:** diğer sorular otomatik puanlanır. Dosya soruları puanlanana kadar sonuç "puan bekliyor" görünür.
 
-### Yönetici (eğitmenin yapabildiklerine ek olarak, bütün modüllerde)
-- **Kişiler:** öğrencileri tek tek ya da Excel'den toplu ekler. Giriş kodları otomatik üretilir ya da elle verilir. Kod yenilenebilir, kod listesi indirilebilir. Eğitmen ve yönetici ekler, eğitmenlere modül atar.
-- **Modüller:** modül ekler, adını/numarasını değiştirir (sınavlar, atamalar ve geçmiş notlar birlikte güncellenir), boş modülü siler.
-- **Genel Bakış ve Notlar:** modül özeti (giren/girmeyen, ortalama, en düşük/en yüksek), her öğrencinin modül notları ve ortalaması, en çok zorlanılan sorular. Tamamı tek tıkla **Excel** (Notlar, Modül Özeti, Tüm Sonuçlar, Soru İstatistikleri).
+### Yönetici (ek olarak)
+- Bütün sınavları görür, sınav ayarlarından eğitmenlere yetki verir.
+- **Kişiler:** öğrenci, eğitmen ve yönetici ekler; öğrencileri Excel'den aktarır, kod listesini indirir.
+- **Genel Bakış ve Notlar:** sınav özeti ve öğrenci notları, Excel olarak indirilebilir.
+
+### Teslim edilen dosyaların adı
+Öğrencinin verdiği ad ne olursa olsun sistem dosyayı yeniden adlandırır: `S03_Ayse-Yilmaz_K0147_v2.pcap`
+
+| Parça | Anlamı |
+|---|---|
+| `S03` | Sorunun sınavdaki numarası |
+| `Ayse-Yilmaz` | Ad soyad |
+| `K0147` | Öğrencinin kayıt numarası (giriş kodu değildir, Kişiler sekmesinde görünür) |
+| `v2` | Kaçıncı yükleme olduğu |
+
+Öğrenciyle eşleşme veritabanındadır. Orijinal ad, yükleme zamanı ve SHA-256 özeti de saklanır; ZIP içindeki `teslim-listesi.csv` dosyasında yer alır.
 
 ### Sistem
 - Tek giriş ekranı: kod öğrenciyse sınav listesi, eğitmen ya da yöneticiyse yönetim paneli açılır.
 - Alan adıyla **HTTPS**: port açmadan Cloudflare Tunnel ile ya da port açarak Let's Encrypt ile (sertifika otomatik alınır ve yenilenir); kurum içinden IP ile de erişilir.
-- 200 öğrencinin aynı anda sınava girmesi için tasarlandı; testte 1000 sanal öğrenci hatasız tamamladı.
+- 200 öğrencinin aynı anda sınava girmesi için tasarlandı.
 - Her gün **otomatik yedek** (son 14 gün).
 - Tek satırla **kurulum ve güncelleme**; verilerle birlikte **başka sunucuya taşıma**; **yük testi**; **sıfırlama**.
-- Aynı adresten çok sayıda yanlış kod denenirse 10 dakika bekletme. Yüklenen dosyalar tarayıcıda betik çalıştıramaz.
+- Aynı adresten çok sayıda yanlış kod denenirse 10 dakika bekletme. Yüklenen dosyalar tarayıcıda betik çalıştıramaz. Öğrenci dosyalarını yalnızca yetkili eğitmenler indirebilir.
 
 ### Sistemde olmayanlar
 - Sonuçların e-postayla gönderilmesi, öğrencinin puanını görmesi
 - Soru başına ayrı süre
-- Sınav başına soru seçme: sınav, bağlı olduğu modülün bütün aktif sorularından çeker. Farklı sınavlara farklı sorular için ayrı modül açın.
 
 ---
 
@@ -66,6 +73,8 @@ curl -fsSL https://raw.githubusercontent.com/ngnbysl/siber-akademi-sinav/main/ku
 ```
 
 Veritabanı, yüklenen dosyalar, yedekler, sertifikalar ve ayarlar korunur. Sistem yarım dakika kadar durup yeniden başlar; **sınav sırasında güncellemeyin.**
+
+**Modüllü eski sürümden geçiş:** ilk açılışta kendiliğinden yapılır ve önce `data/backups/guncelleme-oncesi-TARIH.db` yedeği alınır. Modüllerdeki sorular tek havuzda toplanır, her sınava bağlı olduğu modülün soruları eklenir, eğitmenler eski modüllerinin sınavlarını görmeye devam eder, notlar korunur.
 
 ## 3. Yönetici kodu
 
@@ -292,19 +301,19 @@ cd /opt/sinav-sistemi
 sudo docker compose exec sinav node tools/loadtest.js --url http://localhost:3000 --admin YONETICIKODU --n 200
 ```
 
-Sonunda **"BAŞARILI"** yazmalı; "en yavaş" sütunu birkaç saniyenin altındaysa sunucu yeterlidir. Test geçici bir deneme modülü, sınavı ve öğrencileri oluşturur ve bitince **hepsini kendisi siler**; gerçek verilere dokunmaz. Gerçek bir sınav sürerken çalıştırmayın.
+Sonunda **"BAŞARILI"** yazmalı; "en yavaş" sütunu birkaç saniyenin altındaysa sunucu yeterlidir. Her öğrenci bir de 500 KB dosya yükler (`--dosya 5000` ile 5 MB). Test geçici bir deneme sınavı, soruları ve öğrencileri oluşturur ve bitince **hepsini kendisi siler**; gerçek verilere dokunmaz. Gerçek bir sınav sürerken çalıştırmayın.
 
 Test yarıda kesilirse kalanları silmek için sonuna `--n 200` yerine `--temizle` yazın.
 
 ## 7. Yedekler
 
-Sistem her gün kendiliğinden yedek alır (son 14 gün): `/opt/sinav-sistemi/data/backups/`
+Sistem her gün kendiliğinden yedek alır (son 14 gün): `/opt/sinav-sistemi/data/backups/`. Soru ekleri `uploads/`, öğrenci teslimleri `teslimler/` alt klasöründedir. Silinen dosyaların kopyası 14 gün daha saklanır.
 
 ```bash
 sudo ls -lh /opt/sinav-sistemi/data/backups/
 ```
 
-Yedekler aynı sunucuda durur; haftada bir başka bir yere kopyalayın. Windows'ta PowerShell'de:
+Yedekler aynı sunucuda durur; haftada bir başka bir yere kopyalayın. Teslim dosyaları büyük olabileceğinden diskte yer olduğunu `df -h /opt` ile denetleyin (200 öğrenci, 3 soru, 20 MB en çok 12 GB). Windows'ta PowerShell'de:
 
 ```powershell
 scp -r KULLANICI@SUNUCU_IP:/opt/sinav-sistemi/data/backups .\sinav-yedek
@@ -323,6 +332,8 @@ sudo cp data/backups/sinav-2026-12-20.db data/sinav.db
 sudo docker compose start sinav
 ```
 
+Silinen teslim dosyalarını da geri almak için (sistem durdurulmuşken): `sudo mkdir -p data/teslimler data/uploads && sudo cp -a data/backups/teslimler/. data/teslimler/ && sudo cp -a data/backups/uploads/. data/uploads/`
+
 ## 8. Sıfırlama
 
 Her iki komut da silmeden önce tam yedek alır (`data/backups/sifirlama-oncesi-TARIH.db`) ve sonuna `--onay EVET` yazılmadan hiçbir şey silmez. Gerçek bir sınav sürerken çalıştırmayın. Bitince paneli F5 ile yenileyin.
@@ -333,12 +344,12 @@ Her iki komut da silmeden önce tam yedek alır (`data/backups/sifirlama-oncesi-
 curl -fsSL https://raw.githubusercontent.com/ngnbysl/siber-akademi-sinav/main/sifirla.sh | sudo bash -s -- --onay EVET
 ```
 
-- **Silinir:** öğrenciler, eğitmenler, sorular, sınavlar, bütün notlar, sonradan eklenen modüller, yüklenen dosyalar.
-- **Kalır:** yönetici kayıtları (aynı kodla girersiniz) ve boş M01–M06 modülleri.
+- **Silinir:** öğrenciler, eğitmenler, sorular, sınavlar, bütün notlar, yüklenen ve teslim edilen dosyalar.
+- **Kalır:** yönetici kayıtları (aynı kodla girersiniz).
 
 ### 8.2 Yalnızca notları silmek
 
-Sonuçlar, cevaplar ve oturumlar silinir; **öğrenciler, eğitmenler, sorular ve sınavlar kalır** (ör. yeni döneme başlarken).
+Sonuçlar, cevaplar, oturumlar ve teslim edilen dosyalar silinir; **öğrenciler, eğitmenler, sorular ve sınavlar kalır** (ör. yeni döneme başlarken).
 
 ```bash
 cd /opt/sinav-sistemi
@@ -353,7 +364,7 @@ sudo docker compose exec sinav node tools/sifirla.js --admin YONETICIKODU --notl
 sudo ls /opt/sinav-sistemi/data/backups/ | grep sifirlama
 ```
 
-Yüklenen dosyalar yedeğe dahil değildir; 8.1 bunları geri getirilemez biçimde siler.
+Dosyaların kopyası `data/backups/uploads` ve `data/backups/teslimler` altında 14 gün daha kalır.
 
 ## 9. Başka sunucuya taşıma
 

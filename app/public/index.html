@@ -77,6 +77,24 @@
   .pager { display: flex; justify-content: space-between; gap: 8px; margin-top: 20px; }
   .finish { margin-top: 24px; text-align: center; }
 
+  .instr { background: #F4F8FD; border-left: 4px solid var(--blue); border-radius: 0 8px 8px 0; padding: 12px 16px; margin: 0 0 16px; }
+  .instr b { display: block; font-size: 13px; color: var(--navy); margin-bottom: 4px; }
+  .instr div { white-space: pre-wrap; font-size: 15px; }
+  .drop { border: 2px dashed #B9C6D8; border-radius: 12px; padding: 22px 16px; text-align: center; background: #FAFBFD; }
+  .drop.over { border-color: var(--navy); background: #EEF3FB; }
+  .drop p { margin: 0 0 10px; }
+  .got { display: flex; gap: 12px; align-items: flex-start; border: 1px solid #BFE0C2; background: #F1F9F1; border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; }
+  .got .ck { color: var(--ok); font-weight: 700; font-size: 20px; line-height: 1.2; }
+  .got .nm { font-weight: 600; overflow-wrap: anywhere; }
+  .prog { height: 8px; background: #E3E9F1; border-radius: 4px; overflow: hidden; margin: 10px 0 6px; }
+  .prog i { display: block; height: 100%; width: 0; background: var(--navy); }
+  .rules { white-space: pre-wrap; margin: 12px 0 16px; }
+  .facts { list-style: none; padding: 0; margin: 12px 0; display: flex; flex-wrap: wrap; gap: 8px; }
+  .facts li { background: #EEF3FB; color: var(--navy); border-radius: 999px; padding: 4px 14px; font-size: 14px; font-weight: 600; }
+  .agree { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; cursor: pointer; }
+  .agree input { margin-top: 5px; }
+  .two { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+
   /* Onay penceresi */
   .modal { position: fixed; inset: 0; background: rgba(15,23,42,.45); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 20; }
   .modal .card { max-width: 440px; width: 100%; }
@@ -151,6 +169,20 @@
   <div id="listErr" class="error"></div>
 </section>
 
+<!-- 2b. Sınav kuralları -->
+<section id="rules" class="wrap hidden">
+  <div class="card">
+    <div class="brand">Sınav kuralları</div>
+    <h1 id="rTitle"></h1>
+    <ul class="facts" id="rFacts"></ul>
+    <div class="rules" id="rText"></div>
+    <p class="muted">Süre, Başla düğmesine bastığınız anda işlemeye başlar ve durdurulamaz. Sayfa kapanırsa aynı kodla girip kaldığınız yerden devam edebilirsiniz.</p>
+    <label class="agree"><input type="checkbox" id="rOk"> <span>Kuralları okudum ve kabul ediyorum.</span></label>
+    <div class="two"><button id="rBack">Vazgeç</button><button id="rStart" class="primary" disabled>Sınava başla</button></div>
+    <div id="rErr" class="error"></div>
+  </div>
+</section>
+
 <!-- 3. Sınav -->
 <section id="exam" class="hidden">
   <div class="bar"><div class="in">
@@ -213,10 +245,10 @@ async function callApi(fn, args, attempt) {
 }
 
 /* ---------- Durum ---------- */
-const S = { code: '', name: '', exam: null, idx: 0, answers: {}, flags: {}, offset: 0,
+const S = { code: '', name: '', exam: null, idx: 0, answers: {}, flags: {}, files: {}, up: {}, offset: 0,
             dirty: false, saving: false, saveTimer: null, tick: null, submitting: false };
 const $ = id => document.getElementById(id);
-const show = id => { ['login', 'list', 'exam', 'done'].forEach(x => $(x).classList.toggle('hidden', x !== id)); document.body.classList.toggle('themed', id !== 'exam'); };
+const show = id => { ['login', 'list', 'rules', 'exam', 'done'].forEach(x => $(x).classList.toggle('hidden', x !== id)); document.body.classList.toggle('themed', id !== 'exam'); };
 const busy = on => $('loading').classList.toggle('hidden', !on);
 function el(tag, attrs, kids) {
   const e = document.createElement(tag);
@@ -333,27 +365,34 @@ function renderList(data) {
   show('list');
 }
 
-async function startExam(x) {
-  if (x.status !== 'devam') {
-    const ok = await confirmBox(x.title,
-      'Süre, Başla düğmesine bastığınız anda işlemeye başlar ve durdurulamaz (' + x.minutes + ' dakika).\n\n' +
-      'Sayfa kapanırsa aynı kodla girip kaldığınız yerden devam edebilirsiniz. Cevaplarınız otomatik kaydedilir.',
-      'Başla', 'Vazgeç');
-    if (!ok) return;
-  }
+function startExam(x) {
+  if (x.status === 'devam') return beginExam(x, false);
+  $('rTitle').textContent = x.title;
+  const f = $('rFacts'); f.innerHTML = '';
+  [x.minutes + ' dakika', x.count + ' soru'].forEach(t => f.appendChild(el('li', { text: t })));
+  $('rText').textContent = x.rules || x.desc || '';
+  $('rOk').checked = false; $('rStart').disabled = true; $('rErr').textContent = '';
+  $('rStart').onclick = () => beginExam(x, true);
+  show('rules'); window.scrollTo(0, 0);
+}
+$('rOk').onchange = () => { $('rStart').disabled = !$('rOk').checked; };
+$('rBack').onclick = () => show('list');
+
+async function beginExam(x, accepted) {
   busy(true);
   try {
-    const d = await call('apiStart', S.code, x.id);
-    S.exam = d; S.idx = 0; S.answers = Object.assign({}, d.saved || {}); S.flags = {};
+    const d = await call('apiStart', S.code, x.id, accepted);
+    S.exam = d; S.idx = 0; S.answers = Object.assign({}, d.saved || {}); S.flags = {}; S.files = {}; S.up = {};
+    d.questions.forEach(q => { if (q.file) S.files[q.key] = q.file; });
     S.offset = d.serverNow - Date.now(); S.dirty = false; S.submitting = false;
     $('examTitle').textContent = d.title; $('saveState').textContent = ''; $('examErr').textContent = '';
     show('exam'); renderNav(); renderQ(); startTimer();
-  } catch (e) { $('listErr').textContent = e.message; }
+  } catch (e) { $(accepted ? 'rErr' : 'listErr').textContent = e.message; }
   finally { busy(false); }
 }
 
 /* ---------- Soru ekranı ---------- */
-function answered(k) { const v = S.answers[k]; return v != null && String(v).trim() !== ''; }
+function answered(k) { if (S.files[k]) return true; const v = S.answers[k]; return v != null && String(v).trim() !== ''; }
 
 function renderNav() {
   const nav = $('nav'); nav.innerHTML = '';
@@ -375,16 +414,19 @@ function setAnswer(k, v) {
 
 function renderQ() {
   const q = S.exam.questions[S.idx];
+  S.shown = q.key;
   const card = $('qcard'); card.innerHTML = '';
   const flag = el('button', { cls: 'flagbtn' + (S.flags[q.key] ? ' on' : ''), text: S.flags[q.key] ? '★ Sonra bakılacak' : '☆ Sonra bak',
     onclick: () => { S.flags[q.key] = !S.flags[q.key]; renderQ(); } });
   card.appendChild(el('div', { cls: 'qhead' }, [
     el('div', { cls: 'qno', text: 'Soru ' + (S.idx + 1) + ' / ' + S.exam.questions.length }), flag]));
   card.appendChild(el('p', { cls: 'qtext', text: q.text }));
+  if (q.instructions) card.appendChild(el('div', { cls: 'instr' }, [el('b', { text: 'Talimatlar' }), el('div', { text: q.instructions })]));
   if (q.attachment) card.appendChild(el('a', { cls: 'attach', href: q.attachment, target: '_blank', rel: 'noopener', text: '📎 Ek dosyayı aç' }));
 
   const cur = S.answers[q.key];
-  if (q.type === 'Çoktan seçmeli' || q.type === 'Doğru/Yanlış') {
+  if (q.type === 'Dosya yükleme') card.appendChild(fileBox(q));
+  else if (q.type === 'Çoktan seçmeli' || q.type === 'Doğru/Yanlış') {
     const opts = q.type === 'Doğru/Yanlış' ? [{ k: 'D', t: 'Doğru' }, { k: 'Y', t: 'Yanlış' }] : q.options;
     const labels = 'ABCDE';
     opts.forEach((o, i) => {
@@ -408,6 +450,69 @@ function renderQ() {
   $('prev').disabled = S.idx === 0;
   $('next').textContent = S.idx === S.exam.questions.length - 1 ? 'Bitir' : 'Sonraki →';
   renderNav();
+}
+
+/* ---------- Dosya yükleme ---------- */
+const MAX_FILE = 20 * 1024 * 1024;
+const fmtSize = n => n < 1024 ? n + ' bayt' : n < 1048576 ? Math.round(n / 1024) + ' KB' : (n / 1048576).toFixed(1).replace('.', ',') + ' MB';
+const uploading = () => Object.keys(S.up).some(k => S.up[k].xhr);
+
+function fileBox(q) {
+  const box = el('div', {}), f = S.files[q.key], u = S.up[q.key] || {};
+  if (f) box.appendChild(el('div', { cls: 'got' }, [el('div', { cls: 'ck', text: '✓' }), el('div', {}, [
+    el('div', { cls: 'nm', text: f.orig }),
+    el('div', { cls: 'hint', text: 'Teslim alındı · ' + f.at + ' · ' + fmtSize(f.size) }),
+    el('div', { cls: 'hint', text: 'Sistemdeki adı ' + f.name })])]));
+  if (u.xhr) {
+    box.appendChild(el('div', { cls: 'drop' }, [el('p', { text: u.name + ' yükleniyor…' }),
+      el('div', { cls: 'prog' }, [el('i', { id: 'pb', style: 'width:' + u.pct + '%' })]),
+      el('div', { cls: 'hint', id: 'pt', text: '%' + u.pct }),
+      el('button', { text: 'İptal et', onclick: () => u.xhr.abort() })]));
+  } else {
+    const inp = el('input', { type: 'file', cls: 'hidden', accept: q.types.map(t => '.' + t).join(','), 'aria-label': 'Dosya seçin' });
+    inp.addEventListener('change', () => { if (inp.files[0]) sendFile(q, inp.files[0]); });
+    const drop = el('div', { cls: 'drop' }, [
+      el('p', { text: f ? 'Yeni dosya yüklerseniz öncekinin yerine geçer.' : 'Dosyanızı buraya sürükleyin ya da seçin.' }),
+      el('button', { cls: f ? '' : 'primary', text: f ? 'Dosyayı değiştir' : 'Dosya seç', onclick: () => inp.click() }), inp,
+      el('div', { cls: 'hint', text: 'En fazla 20 MB · ' + q.types.join(', ') })]);
+    drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+    drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+    drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); if (e.dataTransfer.files[0]) sendFile(q, e.dataTransfer.files[0]); });
+    box.appendChild(drop);
+  }
+  if (u.err) box.appendChild(el('div', { cls: 'error', role: 'alert', text: u.err }));
+  return box;
+}
+
+function sendFile(q, file) {
+  const exam = S.exam;
+  const u = S.up[q.key] = { name: file.name, pct: 0, err: '', xhr: null };
+  const redraw = () => { if (S.exam === exam) { if (S.shown === q.key) renderQ(); else renderNav(); } };
+  const ext = (file.name.toLowerCase().match(/\.([a-z0-9]+)$/) || [])[1] || '';
+  if (q.types.indexOf(ext) < 0) u.err = 'Bu dosya türü kabul edilmiyor. İzin verilen türler: ' + q.types.join(', ');
+  else if (file.size > MAX_FILE) u.err = 'Dosya 20 MB sınırını aşıyor (' + fmtSize(file.size) + ').';
+  else if (!file.size) u.err = 'Dosya boş.';
+  if (u.err) return redraw();
+  const x = u.xhr = new XMLHttpRequest();
+  const end = err => { u.xhr = null; u.err = err; redraw(); if (S.afterUpload && !uploading()) { const f = S.afterUpload; S.afterUpload = null; f(); } };
+  x.open('POST', '/yukle');
+  const h = { 'X-Giris-Kodu': S.code, 'X-Sinav': exam.examId, 'X-Soru': q.key, 'X-Dosya-Adi': file.name };
+  Object.keys(h).forEach(k => x.setRequestHeader(k, encodeURIComponent(h[k])));
+  x.setRequestHeader('Content-Type', 'application/octet-stream');
+  x.upload.onprogress = e => {
+    if (!e.lengthComputable) return;
+    u.pct = Math.min(99, Math.round(e.loaded / e.total * 100));
+    if (S.shown === q.key && $('pb')) { $('pb').style.width = u.pct + '%'; $('pt').textContent = u.pct >= 99 ? 'Kaydediliyor…' : '%' + u.pct; }
+  };
+  x.onload = () => {
+    let d = null; try { d = JSON.parse(x.responseText); } catch (e) {}
+    if (d && d.ok) { S.files[q.key] = d.r; end(''); }
+    else end('Yüklenemedi. ' + ((d && d.error) || 'Lütfen tekrar deneyin.'));
+  };
+  x.onerror = () => end('Bağlantı kesildi, dosya teslim edilmedi. Tekrar yükleyin.');
+  x.onabort = () => end('Yükleme iptal edildi.');
+  x.send(file);
+  redraw();
 }
 
 $('prev').onclick = () => { if (S.idx > 0) { S.idx--; renderQ(); window.scrollTo(0, 0); } };
@@ -452,11 +557,12 @@ function startTimer() {
 }
 
 async function finishExam() {
+  if (uploading()) { await confirmBox('Yükleme sürüyor', 'Dosyanız henüz yüklenmedi. Yükleme bitince teslim edebilirsiniz.', 'Tamam', null); return; }
   const qs = S.exam.questions;
   const blank = qs.filter(q => !answered(q.key)).length;
   const flagged = qs.filter(q => S.flags[q.key]).length;
   let msg = (qs.length - blank) + ' / ' + qs.length + ' soru cevaplandı.';
-  if (blank) msg += '\n' + blank + ' soru boş.';
+  if (blank) msg += '\n' + blank + ' soru boş ya da dosyası yüklenmemiş.';
   if (flagged) msg += '\n' + flagged + ' soruyu "sonra bak" olarak işaretlediniz.';
   msg += '\n\nTeslim ettikten sonra cevaplarınızı değiştiremezsiniz.';
   if (await confirmBox('Sınavı teslim et', msg, 'Teslim et', 'Sınava dön')) submit(false);
@@ -464,6 +570,13 @@ async function finishExam() {
 
 async function submit(auto, attempt) {
   if (S.submitting && !attempt) return;
+  // Süre bittiğinde yarım kalan yükleme varsa önce onun bitmesi beklenir (sunucu birkaç dakika pay tanır).
+  if (auto && uploading()) {
+    if (S.dirty) saveNow();
+    $('examErr').textContent = 'Süre doldu. Yüklenmekte olan dosyanız tamamlanınca sınav teslim edilecek, sayfayı kapatmayın.';
+    S.afterUpload = () => submit(true);
+    return;
+  }
   S.submitting = true; clearTimeout(S.saveTimer); clearInterval(S.tick);
   busy(true);
   try {
@@ -479,8 +592,10 @@ async function submit(auto, attempt) {
   }
 }
 
+// Bırakma alanının dışına bırakılan dosya sayfayı kapatmasın.
+['dragover', 'drop'].forEach(t => document.addEventListener(t, e => e.preventDefault()));
 window.addEventListener('beforeunload', e => {
-  if (S.exam && !S.submitting) { if (S.dirty) saveNow(); e.preventDefault(); e.returnValue = ''; }
+  if (S.exam && !S.submitting) { if (S.dirty) saveNow(); if (!S.dirty && !uploading() && !S.exam.questions.some(q => q.type !== 'Dosya yükleme')) return; e.preventDefault(); e.returnValue = ''; }
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
 </script>

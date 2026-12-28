@@ -4,8 +4,8 @@
 # Doğrudan GitHub'dan:
 #   curl -fsSL https://raw.githubusercontent.com/ngnbysl/siber-akademi-sinav/main/sifirla.sh | sudo bash -s -- --onay EVET
 #
-# Silinir : öğrenciler, eğitmenler, bütün sorular, sınavlar, notlar (sonuç/cevap/oturum), eklenen modüller, yüklenen dosyalar
-# Kalır   : yönetici kayıtları (aynı yönetici koduyla girersiniz) ve boş M01–M06 modülleri
+# Silinir : öğrenciler, eğitmenler, bütün sorular, sınavlar, notlar (sonuç/cevap/oturum), yüklenen ve teslim edilen dosyalar
+# Kalır   : yönetici kayıtları (aynı yönetici koduyla girersiniz)
 # Önce    : veritabanının tam yedeği data/backups/sifirlama-oncesi-TARIH.db olarak alınır
 set -euo pipefail
 DIR=/opt/sinav-sistemi
@@ -21,7 +21,7 @@ if [ "$(id -u)" -ne 0 ]; then echo "Lütfen sudo ile çalıştırın."; exit 1; 
 if [ ! -f "$DIR/docker-compose.yml" ]; then echo "Sistem bulunamadı: $DIR"; exit 1; fi
 if [ "$ONAY" != "EVET" ]; then
   echo "DİKKAT: Yönetici kayıtları dışındaki BÜTÜN VERİLER silinecek:"
-  echo "  öğrenciler, eğitmenler, sorular, sınavlar, notlar, eklenen modüller, yüklenen dosyalar."
+  echo "  öğrenciler, eğitmenler, sorular, sınavlar, notlar, yüklenen ve teslim edilen dosyalar."
   echo "Emin iseniz komutun sonuna  --onay EVET  ekleyip tekrar çalıştırın."
   exit 1
 fi
@@ -55,6 +55,7 @@ const H = {
   'Eğitmenler': ['Giriş Kodu', 'Ad Soyad', 'Rol', 'Modüller', 'Açıklama']
 };
 const Q = ['Soru ID', 'Tip', 'Soru Metni', 'Ek Dosya (link)', 'Şık A', 'Şık B', 'Şık C', 'Şık D', 'Şık E', 'Doğru Cevap', 'Diğer Kabul Edilen Cevaplar', 'Puan', 'Konu', 'Aktif'];
+// Bu boş sekmeler yalnızca eski sürümler içindir; yeni sürüm açılışta tek soru havuzuna çevirir.
 const MODULES = ['M01 Siber Güvenliğin Temelleri', 'M02 Ağ Temelleri ve Güvenliği', 'M03 Web Uygulamaları Güvenliği', 'M04 Bilişim Hukuku',
   'M05 İşletim Sistemleri ve Güvenliği', 'M06 Zafiyet Tarama ve Saldırı Yöntemleri'];
 const T = {
@@ -82,11 +83,11 @@ db.exec('VACUUM');
 db.close();
 console.log('   Yedek: data/backups/' + bak.split('/').pop());
 console.log('   Silinen: ' + n.ogrenci + ' öğrenci, ' + n.sinav + ' sınav, ' + n.sonuc + ' sonuç ve bütün sorular, cevaplar, oturumlar, eğitmenler.');
-console.log('   Kalan: ' + admins.length + ' yönetici kaydı ve boş M01–M06 modülleri.');
+console.log('   Kalan: ' + admins.length + ' yönetici kaydı.');
 NODE
 
 echo ">> Yüklenen dosyalar siliniyor..."
-rm -rf data/uploads && mkdir -p data/uploads
+rm -rf data/uploads data/teslimler data/gecici && mkdir -p data/uploads
 rm -f data/ILK-YONETICI-KODU.txt
 
 echo ">> Sistem başlatılıyor..."

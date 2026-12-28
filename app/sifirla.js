@@ -1,13 +1,13 @@
 'use strict';
 /**
  * Sistemi sıfırlar. Önce veritabanının tam yedeğini alır.
- *  'notlar' : sonuçlar, cevaplar ve oturumlar silinir (öğrenciler, sorular, sınavlar kalır)
+ *  'notlar' : sonuçlar, cevaplar, oturumlar ve öğrencilerin teslim ettiği dosyalar silinir (öğrenciler, sorular, sınavlar kalır)
  *  'hepsi'  : ilk kurulum hâli: öğrenciler, eğitmenler, sorular, sınavlar, notlar ve yüklenen dosyalar silinir;
- *             M01–M06 boş modüller ve yönetici kayıtları kalır.
+ *             yönetici kayıtları kalır.
  */
 const fs = require('fs');
 const path = require('path');
-const { MODULE_HEADER, MODULES } = require('./init');
+const { mirrorFiles, emptyDir } = require('./dosyalar');
 
 function clearToHeader(book, name) {
   const sh = book.getSheetByName(name);
@@ -30,6 +30,10 @@ function resetData(book, mode, dataDir, stamp) {
   n.sonuc = clearToHeader(book, 'Sonuçlar');
   n.cevap = clearToHeader(book, 'Cevaplar');
   n.oturum = clearToHeader(book, 'Oturumlar');
+  clearToHeader(book, 'Teslimler');
+  clearToHeader(book, 'Değerlendirme');
+  mirrorFiles(dataDir);   // silinen dosyalar yedek süresi boyunca data/backups altında kalır
+  n.teslim = emptyDir(path.join(dataDir, 'teslimler'));
 
   if (mode === 'hepsi') {
     n.ogrenci = clearToHeader(book, 'Öğrenciler');
@@ -42,21 +46,9 @@ function resetData(book, mode, dataDir, stamp) {
       t.full = true;
       n.egitmen = before - t.data.length;
     }
-    // Bütün soru sekmelerini sil, M01–M06'yı boş olarak yeniden oluştur
-    const qs = book.getSheets().filter(s => String(s.data[0] && s.data[0][0] || '').trim() === 'Soru ID');
-    n.soru = qs.reduce((a, s) => a + s.data.slice(1).filter(r => String(r[0] || '').trim()).length, 0);
-    n.modul = qs.length;
-    qs.forEach(s => book.deleteSheet(s));
-    const fresh = MODULES.map(name => { const s = book.insertSheet(name); s.appendRow(MODULE_HEADER); return s; });
-    // Sıra: Sınavlar, Öğrenciler, Eğitmenler, modüller, diğerleri
-    const head = ['Sınavlar', 'Öğrenciler', 'Eğitmenler'].map(x => book.getSheetByName(x)).filter(Boolean);
-    const rest = book.order.filter(s => head.indexOf(s) < 0 && fresh.indexOf(s) < 0);
-    book.order = head.concat(fresh, rest);
-    book.structDirty = true;
+    n.soru = clearToHeader(book, 'Sorular');
     // Yüklenen dosyalar
-    const up = path.join(dataDir, 'uploads');
-    n.dosya = 0;
-    if (fs.existsSync(up)) for (const d of fs.readdirSync(up)) { fs.rmSync(path.join(up, d), { recursive: true, force: true }); n.dosya++; }
+    n.dosya = emptyDir(path.join(dataDir, 'uploads'));
   }
   book.flush();
   return n;

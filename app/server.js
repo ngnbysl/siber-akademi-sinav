@@ -13,6 +13,8 @@ const { createRuntime } = require('./gas');
 const { ensureInitialData } = require('./init');
 const { cleanupLoadTest } = require('./yuktesti');
 const { resetData } = require('./sifirla');
+const { mirrorFiles, receive, sendZip, emptyDir } = require('./dosyalar');
+const crypto = require('crypto');
 
 const PORT = Number(process.env.PORT || 3000);
 const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(__dirname, '..', 'data'));
@@ -21,7 +23,10 @@ const KEEP_DAYS = Number(process.env.YEDEK_GUN || 14);
 const PUBLIC = path.join(__dirname, 'public');
 const UPLOADS = path.join(DATA_DIR, 'uploads');
 const BACKUPS = path.join(DATA_DIR, 'backups');
-[DATA_DIR, UPLOADS, BACKUPS].forEach(d => fs.mkdirSync(d, { recursive: true }));
+const FILES = path.join(DATA_DIR, 'teslimler'), TMP = path.join(DATA_DIR, 'gecici');
+[DATA_DIR, UPLOADS, BACKUPS, FILES, TMP].forEach(d => fs.mkdirSync(d, { recursive: true }));
+
+emptyDir(TMP);   // yarım kalmış yüklemeler
 
 const book = new Book(path.join(DATA_DIR, 'sinav.db'), TZ);
 ensureInitialData(book, DATA_DIR);
@@ -126,11 +131,23 @@ async function handleApi(req, res, name) {
     // Yük testi verilerini siler; yalnızca yönetici kodu ile.
     try {
       if (!rt.ctx.findTeacher_(args[0]).admin) throw new Error('Bu işlem için yönetici kodu gerekir.');
-      return sendJson(res, 200, { ok: true, r: cleanupLoadTest(book) });
+      return sendJson(res, 200, { ok: true, r: cleanupLoadTest(book, DATA_DIR) });
     } catch (e) {
       if (/bulunamadı/.test(e.message)) noteFail(ip);
       return sendJson(res, 200, { ok: false, error: e.message });
     }
+  }
+  if (name === 'tApiDownload') {
+    // Teslim dosyaları herkese açık değildir: yetki denetlenir ve kısa ömürlü, tek kullanımlık bağlantı verilir.
+    try {
+      const o = args[1] || {};
+      const list = rt.ctx.downloadList_(args[0], o.exam, o.file, o.question);
+      if (!list.length) throw new Error('İndirilecek dosya yok.');
+      if (list.reduce((a, f) => a + f.size, 0) > 3.5e9) throw new Error('Toplam boyut tek ZIP için çok büyük. Soru seçip ayrı ayrı indirin.');
+      const token = crypto.randomBytes(24).toString('hex');
+      tickets.set(token, { list: JSON.parse(JSON.stringify(list)), zip: !o.file, exam: String(o.exam), t: Date.now() });
+      return sendJson(res, 200, { ok: true, r: { url: '/indir/' + token } });
+    } catch (e) { if (/kodu bulunamadı/.test(e.message)) noteFail(ip); return sendJson(res, 200, { ok: false, error: e.message }); }
   }
   try {
     const r = rt.call(name, args);
@@ -142,13 +159,70 @@ async function handleApi(req, res, name) {
   }
 }
 
+/* ---------- Öğrenci dosya teslimi ---------- */
+const tickets = new Map();
+setInterval(() => { for (const [k, v] of tickets) if (Date.now() - v.t > 120000) tickets.delete(k); }, 30000).unref();
+const MAX_FILE = 20 * 1024 * 1024;
+
+async function handleUpload(req, res) {
+  const startedAt = Date.now();
+  const h = k => { try { return decodeURIComponent(String(req.headers[k] || '')); } catch (e) { return ''; } };
+  const code = h('x-giris-kodu'), exam = h('x-sinav'), q = h('x-soru'), orig = h('x-dosya-adi').replace(/[\x00-\x1f]/g, '').slice(-200);
+  const id = crypto.randomBytes(12).toString('hex'), tmp = path.join(TMP, id);
+  let err = null;
+  try {
+    rt.ctx.uploadCheck_(code, exam, q, orig);
+    if (Number(req.headers['content-length']) > MAX_FILE) throw new Error('Dosya 20 MB sınırını aşıyor.');
+  } catch (e) { err = e; if (/kodu bulunamadı/.test(e.message)) noteFail(clientIp(req)); }
+  try {
+    // Hata olsa da gövde okunup atılır; yoksa tarayıcı hata iletisini göremez.
+    const f = await receive(req, err ? null : tmp, MAX_FILE);
+    if (err) throw err;
+    if (f.tooBig) throw new Error('Dosya 20 MB sınırını aşıyor.');
+    if (!f.size) throw new Error('Dosya boş.');
+    const dir = path.join(FILES, id);
+    let r;
+    try {
+      r = rt.ctx.uploadCommit_(code, exam, q, { id, size: f.size, sha: f.sha, orig, startedAt }, name => {
+        fs.mkdirSync(dir); fs.renameSync(tmp, path.join(dir, name));
+      });
+    } finally { book.flush(); }
+    r.oldIds.forEach(o => fs.rm(path.join(FILES, o), { recursive: true, force: true }, () => {}));   // yalnızca son dosya saklanır
+    sendJson(res, 200, { ok: true, r: r.file });
+  } catch (e) {
+    fs.rm(tmp, { force: true }, () => {});
+    if (!res.headersSent && !res.destroyed) sendJson(res, 200, { ok: false, error: String(e.message || 'Dosya yüklenemedi.') });
+  }
+}
+
+function handleDownload(req, res, token) {
+  const t = tickets.get(token);
+  if (!t) return send(res, 404, 'İndirme bağlantısının süresi dolmuş. Panelden yeniden indirin.');
+  if (req.method === 'HEAD') return send(res, 200, '');
+  tickets.delete(token);
+  const file = f => path.join(FILES, f.id, f.name);
+  if (!t.zip) return sendFile(res, file(t.list[0]), { 'Content-Type': 'application/octet-stream', 'Content-Disposition': 'attachment; filename="' + t.list[0].name + '"', 'Cache-Control': 'no-store' });
+  const cell = v => { v = String(v == null ? '' : v); if (/^[=+@-]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
+  const csv = '\ufeff' + [['Soru No', 'Kayıt No', 'Ad Soyad', 'Dosya', 'Orijinal ad', 'Yükleme zamanı', 'Boyut (bayt)', 'SHA-256']]
+    .concat(t.list.map(f => [f.qno, f.no, f.student, f.name, f.orig, f.at, f.size, f.sha])).map(r => r.map(cell).join(';')).join('\r\n');
+  const base = t.exam.normalize('NFD').replace(/[^A-Za-z0-9._-]/g, '') || 'sinav';
+  securityHeaders(res);
+  res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Disposition': 'attachment; filename="' + base + '-teslimler.zip"', 'Cache-Control': 'no-store' });
+  sendZip(res, t.list.map(f => ({ name: base + '/S' + String(f.qno).padStart(2, '0') + '/' + f.name, file: file(f) }))
+    .concat([{ name: base + '/teslim-listesi.csv', data: Buffer.from(csv) }])).catch(e => { console.error('[zip]', e.message); res.destroy(); });
+}
+
 /* ---------- Sunucu ---------- */
 const server = http.createServer((req, res) => {
   let url;
   try { url = new URL(req.url, 'http://x'); } catch (e) { return send(res, 400, 'Geçersiz adres'); }
-  const p = decodeURIComponent(url.pathname);
+  let p;
+  try { p = decodeURIComponent(url.pathname); } catch (e) { return send(res, 400, 'Geçersiz adres'); }
+  if (req.method === 'POST' && p === '/yukle') return handleUpload(req, res);
   if (req.method === 'POST' && p.startsWith('/api/')) return handleApi(req, res, p.slice(5));
   if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'İzin verilmeyen yöntem');
+  const dl = p.match(/^\/indir\/([a-f0-9]{48})$/);
+  if (dl) return handleDownload(req, res, dl[1]);
   const noCache = { 'Cache-Control': 'no-cache' };
   if (p === '/' || p === '/index.html') {
     const panel = ['panel', 'hoca'].indexOf(url.searchParams.get('p')) >= 0;
@@ -172,6 +246,7 @@ const server = http.createServer((req, res) => {
   }
   send(res, 404, 'Bulunamadı');
 });
+server.requestTimeout = 6 * 60 * 1000;   // yavaş bağlantıda 20 MB yükleme
 server.keepAliveTimeout = 65000;
 server.headersTimeout = 70000;
 
@@ -185,6 +260,7 @@ function backupNow() {
     book.backup(file);
     const files = fs.readdirSync(BACKUPS).filter(f => /^sinav-\d{4}-\d{2}-\d{2}\.db$/.test(f)).sort();
     files.slice(0, Math.max(0, files.length - KEEP_DAYS)).forEach(f => fs.unlinkSync(path.join(BACKUPS, f)));
+    mirrorFiles(DATA_DIR, KEEP_DAYS);
     console.log('[yedek] ' + file);
   } catch (e) { console.error('[yedek] başarısız:', e.message); }
 }
