@@ -254,7 +254,7 @@
         <button id="kRef">Yenile</button>
       </div>
       <div class="muted" id="kInfo" style="margin-bottom:10px"></div>
-      <div class="card" style="overflow-x:auto"><table id="kList"></table></div>
+      <div class="card" style="overflow-x:auto"><table id="logList"></table></div>
       <div style="text-align:center;margin-top:12px"><button id="kMore" class="hidden">Daha eski kayıtlar</button></div>
     </div>
     <div id="v-people" class="hidden">
@@ -635,7 +635,7 @@ async function loadView() {
   busy(true);
   try {
     if (T.view === 'questions') { T.questions = await call('tApiQuestions', T.code, ''); renderQuestions(); }
-    if (T.view === 'exams') { await loadExams(); if (T.exam) { T.qs = await call('tApiQuestions', T.code, T.exam.id); T.live = await call('tApiLive', T.code, T.exam.id); renderLive(); } renderExams(); }
+    if (T.view === 'exams') { await loadExams(); if (T.exam) { T.qs = await call('tApiQuestions', T.code, T.exam.id); } renderExams(); if (T.exam) { T.live = await call('tApiLive', T.code, T.exam.id); renderLive(); } }
     if (T.view === 'logs') { await loadExams(); await loadLogs(); }
     if (T.view === 'subs') { await loadExams(); await loadSubs(); }
     if (T.view === 'results') { T.results = await call('tApiResults', T.code); renderResults(); }
@@ -678,7 +678,7 @@ async function loadLogs(older) {
   fillSelect($('kTur'), 'Tüm türler', d.turler.map(x => [x, x]));
   fillSelect($('kSinav'), 'Tüm sınavlar', T.exams.map(e => [e.id, e.title + ' (' + e.id + ')']));
   $('kInfo').textContent = d.total + ' kayıt. Kayıtlar ' + d.gun + ' gün sonra silinir. Aynı ağdaki öğrenciler aynı IP ile görünebilir, tek başına kopya kanıtı değildir.';
-  const t = $('kList'); t.innerHTML = '';
+  const t = $('logList'); t.innerHTML = '';
   t.appendChild(el('tr', {}, ['Zaman', 'Tür', 'Kişi', 'Sınav', 'Ayrıntı', 'IP', 'Tarayıcı'].map(h => el('th', { text: h }))));
   if (!T.logs.length) t.appendChild(el('tr', {}, [el('td', { colspan: '7', cls: 'muted', text: 'Kayıt yok.' })]));
   T.logs.forEach(r => t.appendChild(el('tr', {}, [el('td', { style: 'white-space:nowrap', text: logTime(r.t) }), el('td', {}, [el('span', { cls: r.uyari ? 'flag' : 'tag', text: r.tur })]),

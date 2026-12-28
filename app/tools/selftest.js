@@ -234,6 +234,12 @@ const A = 'YONETICI';
   const att = C('tApiUpload', T, 'trafik.pcap', '', Buffer.from('pcap').toString('base64')).url;
   assert.strictEqual(await (await fetch(URL_ + new URL(att).pathname)).text(), 'pcap');
 
+  /* Sayfalarda aynı kimlik iki kez kullanılmamalı */
+  ['index.html', 'panel.html'].forEach(f => {
+    const ids = [...fs.readFileSync(path.join(__dirname, '../public', f), 'utf8').matchAll(/ id="([^"]+)"/g)].map(m => m[1]);
+    assert.deepStrictEqual(ids.filter((x, i) => ids.indexOf(x) !== i), [], f + ' içinde yinelenen kimlik');
+  });
+
   /* Kalıcılık: veritabanı yeniden açılınca aynı sonuç */
   {
     const { Book } = require('../store');
