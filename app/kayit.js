@@ -61,7 +61,7 @@ class Kayit {
 
 /* ---------- Panelde yapılan değişiklikler ---------- */
 const FIELDS = {
-  soru: { type: 'Tip', text: 'Metin', correct: 'Doğru cevap', alternatives: 'Diğer cevaplar', points: 'Puan', options: 'Şıklar', active: 'Aktif', pick: 'Seçim sayısını göster', instructions: 'Talimat', topic: 'Konu', attachment: 'Ek dosya', fileTypes: 'Dosya türleri' },
+  soru: { type: 'Tip', text: 'Metin', correct: 'Doğru cevap', alternatives: 'Diğer cevaplar', points: 'Puan', options: 'Şıklar', active: 'Aktif', pick: 'Seçim sayısını göster', partial: 'Kısmi puan', instructions: 'Talimat', topic: 'Konu', attachment: 'Ek dosya', fileTypes: 'Dosya türleri' },
   sinav: { title: 'Başlık', minutes: 'Süre', count: 'Soru sayısı', open: 'Açılış', close: 'Kapanış', active: 'Aktif', shuffleQ: 'Soruları karıştır', desc: 'Açıklama', rules: 'Kurallar', questions: 'Sorular', teachers: 'Yetkili sayısı' }
 };
 const show = v => { v = v === true ? 'Evet' : v === false ? 'Hayır' : v == null ? '' : typeof v === 'object' ? (typeof v.getTime === 'function' ? new Date(v).toISOString() : JSON.stringify(v)) : String(v); return v.length > 120 ? v.slice(0, 120) + '…' : v || '(boş)'; };

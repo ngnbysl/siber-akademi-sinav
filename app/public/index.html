@@ -481,8 +481,8 @@ function renderQ() {
   else if (['Çoktan seçmeli', 'Çoklu seçim', 'Doğru/Yanlış'].indexOf(q.type) >= 0) {
     const multi = q.type === 'Çoklu seçim', picked = String(cur || '').split(',').filter(Boolean);
     if (multi) card.appendChild(el('p', { cls: 'hint multi', text: q.pick
-      ? 'Doğru olan ' + q.pick + ' şıkkı işaretleyin. Puan almak için ' + q.pick + ' seçimin de doğru olması gerekir. Seçilen: ' + picked.length + ' / ' + q.pick
-      : 'Birden fazla doğru cevap olabilir. Doğru bulduğunuz bütün şıkları işaretleyin. Eksik ya da fazla işaretlenen soru puan almaz.' }));
+      ? 'Doğru olan ' + q.pick + ' şıkkı işaretleyin. ' + (q.partial ? 'Her doğru şık ayrı puanlanır, yanlış şık puan götürmez.' : 'Puan almak için ' + q.pick + ' seçimin de doğru olması gerekir.') + ' Seçilen: ' + picked.length + ' / ' + q.pick
+      : 'Birden fazla doğru cevap olabilir. Doğru bulduğunuz bütün şıkları işaretleyin. ' + (q.partial ? 'Her doğru şık ayrı puanlanır, her yanlış işaret bir doğruyu götürür.' : 'Eksik ya da fazla işaretlenen soru puan almaz.') }));
     const opts = q.type === 'Doğru/Yanlış' ? [{ k: 'D', t: 'Doğru' }, { k: 'Y', t: 'Yanlış' }] : q.options;
     const labels = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', full = multi && q.pick > 0 && picked.length >= q.pick;
     const list = el('div', { cls: opts.length > 6 && opts.every(o => plain(o.t).length <= 30) ? 'opts cols' : 'opts' }); card.appendChild(list);

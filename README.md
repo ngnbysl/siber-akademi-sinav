@@ -23,6 +23,7 @@ Kendi sunucunuzda çalışan çevrim içi sınav sistemi. Öğrenciler, eğitmen
 - **Sınav oluşturur**, sonra sınavın içine **soru ekler**: yeni soru yazar, havuzdaki sorulardan seçer ya da Excel/CSV'den aktarır. Soruların sırasını oklarla değiştirir.
 - Beş soru tipi var: **Dosya yükleme**, çoktan seçmeli (tek doğru), çoklu seçim (birden fazla doğru), doğru/yanlış, kısa cevap. Aynı sınavda karışık kullanılabilir.
 - Çoklu seçimde öğrenci tam puanı ancak doğru şıkların hepsini, yalnızca onları işaretlerse alır. Excel'de doğru cevap `A,C` biçiminde ya da doğru şıkların kendisiyle yazılır. İstenirse öğrenciye kaç şık seçeceği söylenir ve fazlasını seçemez.
+- **Kısmi puan** (çoklu seçim, soru bazında): puan doğru şıklara eşit bölünür. Kaç şık seçileceği söylenmişse yanlış şık puan götürmez; söylenmemişse her yanlış bir doğruyu götürür. Sonuçlarda K sütununda (kısmen doğru) görünür.
 - Bir soruda en fazla 26 şık olabilir. Excel'de 5'ten sonrakiler "Ek şıklar" sütununa yazılır.
 - Şıkların sırası her öğrenci için rastgele belirlenir. Öğrenci sayfayı yenilese de kendi sırası değişmez.
 - **Kalın yazı:** soru metni, talimat, şık, sınav açıklaması ve kurallarda `**iki yıldız arası**` kalın görünür. Panelde metni seçip **K** düğmesine ya da Ctrl+B'ye basılır, Excel'de yıldızlar hücreye yazılır.

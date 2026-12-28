@@ -254,6 +254,28 @@ const A = 'YONETICI';
     assert.ok(book.getSheetByName('Cevaplar').data.some(d => d[4] === r.added[0] && d[5] === 'A) 21 | C) 80'));
   }
 
+  /* Kısmi puan */
+  {
+    const g = (q, a) => { const r = rt.ctx.grade_(Object.assign({ type: 'Çoklu seçim', correct: 'A,B,C,D,E', points: 25, partial: true, pick: true }, q), a); return [r.status, r.points]; };
+    assert.deepStrictEqual([g({}, 'A,B,C,D,E'), g({}, 'A,B,C,D,F'), g({}, 'A,B,C,D'), g({}, 'A,B,C,F,G'), g({}, 'F,G,H,I,J'), g({}, '')],
+      [['dogru', 25], ['kismen', 20], ['kismen', 20], ['kismen', 15], ['yanlis', 0], ['bos', 0]]);
+    assert.deepStrictEqual(g({}, 'ABCDEFGHIJKLM'.split('').join()), ['yanlis', 0], 'sınırı aşan istek bütün şıkları işaretleyerek puan alamaz');
+    assert.deepStrictEqual([g({ pick: false }, 'A,B,C,D,F'), g({ pick: false }, 'A,B,F,G'), g({ partial: false }, 'A,B,C,D')], [['kismen', 15], ['yanlis', 0], ['yanlis', 0]]);
+    assert.deepStrictEqual(g({ correct: 'A,B,C', points: 10 }, 'A'), ['kismen', 3.33]);
+    const X = C('tApiSaveExam', T, { title: 'Kısmi', minutes: 30, active: true }, true).id, o = ['1', '2', '3', '4'];
+    const ids = C('tApiImportQuestions', T, X, [{ type: 'Çoklu', text: 'k', options: o, correct: '1|2', points: 10, pick: 2, partial: 'Evet' }, { type: 'Çoklu', text: 't', options: o, correct: '1|2', points: 10, pick: 2 }]).added;
+    const qs = C('tApiQuestions', T, X);
+    assert.deepStrictEqual(qs.map(q => q.partial), [true, false]);
+    C('tApiSaveQuestion', T, X, Object.assign({}, qs[0], { isNew: false }));
+    assert.deepStrictEqual(C('tApiQuestions', T, X)[0], qs[0]);
+    const k = C('aApiAddStudents', A, [{ name: 'Kısmi Aday' }]).added[0].code;
+    assert.deepStrictEqual(C('apiStart', k, X).questions.map(q => q.partial), [true, false]);
+    C('apiSubmit', k, X, { [ids[0]]: 'A,C', [ids[1]]: 'A,C' }, false);
+    const R = C('tApiResults', T), r = R.results.find(x => x.code === k), st = R.questions.find(q => q.id === ids[0]);
+    assert.deepStrictEqual([r.score, r.right, r.partial, r.wrong, r.blank], [5, 0, 1, 1, 0]);
+    assert.deepStrictEqual([st.right, st.partial, st.rate], [0, 1, 50]);
+  }
+
   /* Sayfalarda aynı kimlik iki kez kullanılmamalı */
   ['index.html', 'panel.html'].forEach(f => {
     const ids = [...fs.readFileSync(path.join(__dirname, '../public', f), 'utf8').matchAll(/ id="([^"]+)"/g)].map(m => m[1]);

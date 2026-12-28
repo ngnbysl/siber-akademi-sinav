@@ -195,7 +195,7 @@ function apiStart(code, examId, accepted) {
         key: q.id, no: i + 1, type: q.type, text: q.text, instructions: q.instructions, attachment: safeUrl_(q.attachment),
         types: q.type === TYPE.FILE ? q.fileTypes : [], file: q.type === TYPE.FILE && files[q.id] ? publicFile_(files[q.id]) : null,
         options: hasOptions_(q.type) ? p.o.filter(l => q.options[l]).map(l => ({ k: l, t: q.options[l] })) : [],
-        pick: q.type === TYPE.MULTI && q.pick ? lettersOf_(q.correct).length : 0
+        pick: q.type === TYPE.MULTI && q.pick ? lettersOf_(q.correct).length : 0, partial: q.type === TYPE.MULTI && q.partial
       };
     });
     return {
@@ -405,15 +405,30 @@ function acceptedAnswers_(q) {
   return list.concat(alt.split('|')).map(s => String(s).trim()).filter(Boolean);
 }
 
-/** q: {type, correct, alternatives, points}. Dönen: {status: 'dogru'|'yanlis'|'bos', points} */
+/**
+ * Çoklu seçimde kazanılan pay (0-1). Kısmi puan kapalıysa yalnızca tam eşleşme 1 alır.
+ * Kısmi puan açıkken: seçilecek sayı söylenmişse her doğru şık payını alır, yanlış puan götürmez (fazla seçim zaten yapılamaz);
+ * sayı söylenmemişse ya da sınır aşılmışsa her yanlış bir doğruyu götürür, yoksa bütün şıkları işaretleyen tam puan alırdı.
+ */
+function multiShare_(q, answer) {
+  const right = lettersOf_(q.correct), given = lettersOf_(answer);
+  if (!right.length || !given.length) return 0;
+  const hit = given.filter(l => right.indexOf(l) >= 0).length, miss = given.length - hit;
+  if (hit === right.length && !miss) return 1;
+  if (!q.partial) return 0;
+  return Math.max(0, hit - (q.pick && given.length <= right.length ? 0 : miss)) / right.length;
+}
+
+/** q: {type, correct, alternatives, points}. Dönen: {status: 'dogru'|'kismen'|'yanlis'|'bos', points} */
 function grade_(q, answer) {
   const empty = answer == null || String(answer).trim() === '';
   if (empty) return { status: 'bos', points: 0 };
   let ok = false;
   if (q.type === TYPE.MC) ok = letterOf_(answer) !== '' && letterOf_(answer) === letterOf_(q.correct);
-  else if (q.type === TYPE.MULTI) {   // tam eşleşme: eksik ya da fazla işaret puan almaz
-    const given = lettersOf_(answer).join();
-    ok = given !== '' && given === lettersOf_(q.correct).join();
+  else if (q.type === TYPE.MULTI) {
+    const share = multiShare_(q, answer);
+    if (share > 0 && share < 1) return { status: 'kismen', points: Math.round(q.points * share * 100) / 100 };
+    ok = share === 1;
   } else if (q.type === TYPE.TF) ok = tfOf_(answer) !== '' && tfOf_(answer) === tfOf_(q.correct);
   else {
     ok = acceptedAnswers_(q).some(c => sameShort_(answer, c));
@@ -473,7 +488,7 @@ function finalize_(s, student, exam, answers, how) {
     const a = answers[p.id];
     const g = grade_(q, a);
     rows.push([now, exam.id, student.code, TAB.QUESTIONS, q.id, displayAnswer_(q, a), displayAnswer_(q, q.correct),
-      g.status === 'dogru' ? 1 : 0, g.points, q.points]);
+      g.status === 'dogru' ? 1 : g.status === 'kismen' ? 0.5 : 0, g.points, q.points]);
   });
   if (rows.length) {
     const ans = sheet_(TAB.ANSWERS);
@@ -501,7 +516,7 @@ function refreshResult_(examId, code) {
   if (r < 0) return;
   const files = latestFiles_(examId, code), grades = gradesOf_(examId, code);
   const ans = sheet_(TAB.ANSWERS);
-  let score = 0, right = 0, wrong = 0, blank = 0, pending = 0;
+  let score = 0, right = 0, partial = 0, wrong = 0, blank = 0, pending = 0;
   ans.getDataRange().getValues().forEach((a, i) => {
     if (i === 0 || String(a[1]) !== examId || normCode_(a[2]) !== code) return;
     if (String(a[6]) === FILE_MARK) {
@@ -514,11 +529,11 @@ function refreshResult_(examId, code) {
       return;
     }
     score += Number(a[8]) || 0;
-    if (Number(a[7]) === 1) right++; else if (String(a[5]).trim() === '') blank++; else wrong++;
+    if (Number(a[7]) === 1) right++; else if (Number(a[7]) > 0) partial++; else if (String(a[5]).trim() === '') blank++; else wrong++;
   });
   res.getRange(r, 5).setValue(Math.round(score * 100) / 100);
   res.getRange(r, 8, 1, 3).setValues([[right, wrong, blank]]);
-  res.getRange(r, 13).setValue(pending);
+  res.getRange(r, 13, 1, 2).setValues([[pending, partial]]);
   res.getRange(r, 7).setFormula('=IFERROR(E' + r + '/F' + r + ')');
 }
 
@@ -664,7 +679,8 @@ function questionFromRow_(r) {
     instructions: String(r[14] == null ? '' : r[14]),
     fileTypes: typeList_(r[15]),
     owners: splitTabs_(r[16]).map(normCode_),
-    pick: r[18] === true   // öğrenciye kaç şık seçeceği söylenir
+    pick: r[18] === true,   // öğrenciye kaç şık seçeceği söylenir
+    partial: r[19] === true   // çoklu seçimde kısmi puan
   };
 }
 
@@ -864,7 +880,7 @@ function resultRow_(r) {
   const score = Number(r[4]) || 0, total = Number(r[5]) || 0;
   return { at: isDate_(r[0]) ? fmtDate_(r[0]) : String(r[0]), exam: String(r[1]).trim(), code: normCode_(r[2]), name: String(r[3] || '').trim(),
     score: score, total: total, pct: total ? Math.round(score / total * 1000) / 10 : 0, right: Number(r[7]) || 0, wrong: Number(r[8]) || 0,
-    blank: Number(r[9]) || 0, minutes: Number(r[10]) || 0, how: String(r[11] || ''), pending: Number(r[12]) || 0 };
+    blank: Number(r[9]) || 0, minutes: Number(r[10]) || 0, how: String(r[11] || ''), pending: Number(r[12]) || 0, partial: Number(r[13]) || 0 };
 }
 
 /** Otomatik puanlanan soruların başarı oranları. exams: {sınavKodu: ...} ya da null (tümü). */
@@ -874,10 +890,12 @@ function questionStats_(exams) {
   rows_(TAB.ANSWERS).forEach(r => {
     const id = String(r[4]).trim();
     if (!text[id] || (exams && !exams[String(r[1]).trim()])) return;   // silinmiş soruların eski cevapları gösterilmez
-    const s = stats[id] || (stats[id] = { id: id, text: text[id], n: 0, right: 0 });
-    s.n++; s.right += Number(r[7]) === 1 ? 1 : 0;
+    const s = stats[id] || (stats[id] = { id: id, text: text[id], n: 0, right: 0, partial: 0, share: 0 });
+    const full = Number(r[7]) === 1, half = !full && Number(r[7]) > 0;
+    s.n++; if (full) s.right++; if (half) s.partial++;
+    s.share += full ? 1 : half && Number(r[9]) > 0 ? Number(r[8]) / Number(r[9]) : 0;   // başarı: kazanılan puan payı
   });
-  return Object.keys(stats).map(k => stats[k]).sort((a, b) => a.right / a.n - b.right / b.n || b.n - a.n);
+  return Object.keys(stats).map(k => Object.assign(stats[k], { rate: Math.round(stats[k].share / stats[k].n * 1000) / 10 })).sort((a, b) => a.rate - b.rate || b.n - a.n);
 }
 
 function splitTabs_(v) {
@@ -942,7 +960,7 @@ function tApiQuestions(code, examId) {
   const list = examId ? examQuestions_(examFor_(t, examId)) : visibleQuestions_(t);
   return list.map(q => ({
     id: q.id, no: q.no || 0, type: q.type, text: q.text, attachment: q.attachment,
-    options: LETTERS.slice(0, Math.max(5, LETTERS.indexOf(q.letters[q.letters.length - 1]) + 1)).map(l => q.options[l] || ''), pick: q.pick,
+    options: LETTERS.slice(0, Math.max(5, LETTERS.indexOf(q.letters[q.letters.length - 1]) + 1)).map(l => q.options[l] || ''), pick: q.pick, partial: q.partial,
     correct: q.correct, alternatives: q.alternatives, points: q.points,
     topic: q.topic, active: q.active, instructions: q.instructions, fileTypes: q.type === TYPE.FILE ? q.fileTypes.join(', ') : '',
     exams: exams.filter(e => e.questions.indexOf(q.id) >= 0).map(e => e.id)
@@ -969,7 +987,7 @@ function questionRow_(q, id, type, correct, active, owners) {
   return [id, type, String(q.text || '').trim(), String(q.attachment || '').trim()].concat(file ? ['', '', '', '', ''] : opts.slice(0, 5))
     .concat([file ? '' : correct, file ? '' : String(q.alternatives || '').trim(), Number(q.points) > 0 ? Number(q.points) : 1,
       String(q.topic || '').trim(), active, String(q.instructions || '').trim(), file ? typeList_(q.fileTypes).join(', ') : '', owners,
-      more.length ? JSON.stringify(more) : '', type === TYPE.MULTI && !!q.pick]);
+      more.length ? JSON.stringify(more) : '', type === TYPE.MULTI && !!q.pick, type === TYPE.MULTI && !!q.partial]);
 }
 
 /** Yeni soru, examId doluysa o sınavın sonuna da eklenir. */
@@ -996,7 +1014,7 @@ function tApiSaveQuestion(code, examId, q) {
     if (problems.length) throw new Error(problems.join(' '));
     const isNew = at < 0;
     if (isNew) at = lastFilledRow_(values) + 1;
-    sh.getRange(at, 1, 1, 19).setValues([row.map(safeText_)]);
+    sh.getRange(at, 1, 1, 20).setValues([row.map(safeText_)]);
     if (isNew && examId) addToExam_(examId, [id]);
     return { id: id };
   });
@@ -1032,7 +1050,7 @@ function tApiImportQuestions(code, examId, rows) {
         correct = multiCorrect_(correct, q.options);
         const n = parseInt(q.pick, 10), k = lettersOf_(correct).length;
         if (n > 0 && k && n !== k) { skipped.push(line + 'seçilecek şık sayısı ' + n + ' ama ' + k + ' doğru şık yazılmış.'); return; }
-        q = Object.assign({}, q, { pick: n > 0 || parseBool_(q.pick, false) });
+        q = Object.assign({}, q, { pick: n > 0 || parseBool_(q.pick, false), partial: parseBool_(q.partial, false) });
       }
       if (type === TYPE.TF && tfOf_(correct)) correct = tfOf_(correct);
       const row = questionRow_(q, id, type, correct, parseBool_(q.active, true), t.code);
@@ -1042,7 +1060,7 @@ function tApiImportQuestions(code, examId, rows) {
       out.push(row.map(v => safeText_(v)));
       added.push(id);
     });
-    if (out.length) sh.getRange(lastFilledRow_(values) + 1, 1, out.length, 19).setValues(out);
+    if (out.length) sh.getRange(lastFilledRow_(values) + 1, 1, out.length, 20).setValues(out);
     if (examId) addToExam_(examId, added);
     return { added: added, skipped: skipped };
   });

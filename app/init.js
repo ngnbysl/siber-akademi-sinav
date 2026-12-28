@@ -12,11 +12,11 @@ const HEADERS = {
   'Eğitmenler': ['Giriş Kodu', 'Ad Soyad', 'Rol', '', 'Açıklama']
 };
 const QUESTION_HEADER = ['Soru ID', 'Tip', 'Soru Metni', 'Ek Dosya (link)', 'Şık A', 'Şık B', 'Şık C', 'Şık D', 'Şık E', 'Doğru Cevap', 'Diğer Kabul Edilen Cevaplar', 'Puan', 'Konu', 'Aktif',
-  'Talimat', 'İzinli Dosya Türleri', 'Ekleyen', 'Ek Şıklar', 'Seçim Sayısını Göster'];
+  'Talimat', 'İzinli Dosya Türleri', 'Ekleyen', 'Ek Şıklar', 'Seçim Sayısını Göster', 'Kısmi Puan'];
 HEADERS['Sorular'] = QUESTION_HEADER;
 const TAIL = {
-  'Sonuçlar': ['Teslim Zamanı', 'Sınav Kodu', 'Öğrenci Kodu', 'Ad Soyad', 'Puan', 'Toplam Puan', 'Yüzde', 'Doğru', 'Yanlış', 'Boş', 'Süre (dk)', 'Teslim Şekli', 'Değerlendirme Bekleyen'],
-  'Cevaplar': ['Teslim Zamanı', 'Sınav Kodu', 'Öğrenci Kodu', 'Soru Sekmesi', 'Soru ID', 'Verilen Cevap', 'Doğru Cevap', 'Sonuç (1 doğru, 0 değil)', 'Alınan Puan', 'Soru Puanı'],
+  'Sonuçlar': ['Teslim Zamanı', 'Sınav Kodu', 'Öğrenci Kodu', 'Ad Soyad', 'Puan', 'Toplam Puan', 'Yüzde', 'Doğru', 'Yanlış', 'Boş', 'Süre (dk)', 'Teslim Şekli', 'Değerlendirme Bekleyen', 'Kısmen Doğru'],
+  'Cevaplar': ['Teslim Zamanı', 'Sınav Kodu', 'Öğrenci Kodu', 'Soru Sekmesi', 'Soru ID', 'Verilen Cevap', 'Doğru Cevap', 'Sonuç (1 doğru, 0,5 kısmen, 0 değil)', 'Alınan Puan', 'Soru Puanı'],
   'Oturumlar': ['Öğrenci Kodu', 'Sınav Kodu', 'Başlama', 'Bitiş Sınırı', 'Soru Listesi', 'Kayıtlı Cevaplar', 'Durum', 'Son Kayıt', 'Kural Onayı', 'Cihazlar', 'IP Adresleri', 'Engellenen Giriş'],
   'Teslimler': ['Dosya No', 'Yükleme Zamanı', 'Sınav Kodu', 'Öğrenci Kodu', 'Kayıt No', 'Ad Soyad', 'Soru ID', 'Soru No', 'Sürüm', 'Dosya Adı', 'Orijinal Ad', 'Boyut (bayt)', 'SHA-256'],
   'Değerlendirme': ['Sınav Kodu', 'Öğrenci Kodu', 'Soru ID', 'Puan', 'Not', 'Değerlendiren', 'Zaman']
