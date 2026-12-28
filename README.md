@@ -15,7 +15,8 @@ Kendi sunucunuzda çalışan çevrim içi sınav sistemi. Öğrenciler, eğitmen
 - Başlamadan önce **sınav kurallarını** okuyup kabul eder. Süre bundan sonra işler.
 - Sorular eğitmenin verdiği sırayla gelir. Her soruda metni, **talimatları** ve varsa ek dosyayı görür. Sorular arasında ileri-geri gezinebilir.
 - **Dosya isteyen sorularda dosyasını o sorunun sayfasından yükler** (en fazla 20 MB). "Teslim alındı" yazısını görür, süre bitene kadar dosyasını değiştirebilir, son dosya geçerlidir.
-- Yazdığı cevaplar kendiliğinden kaydedilir. Bağlantısı koparsa aynı kodla girip kalan süreyle devam eder.
+- Yazdığı cevaplar kendiliğinden kaydedilir. Bağlantısı koparsa aynı tarayıcıdan aynı kodla girip kalan süreyle devam eder.
+- **Tek cihaz:** Sınav başladıktan sonra kod yalnızca o cihaz ve tarayıcıda çalışır, ikinci erişim engellenir.
 - Süre bitince sınav kendiliğinden teslim edilir. Süre bitmeden başlamış yüklemenin tamamlanması için 5 dakika pay vardır.
 
 ### Eğitmen (kendi oluşturduğu ve yetki verilen sınavlarda)
@@ -28,7 +29,11 @@ Kendi sunucunuzda çalışan çevrim içi sınav sistemi. Öğrenciler, eğitmen
 - **Teslimler ve puanlama:** kimin hangi soruya dosya yüklediğini görür, dosyaları tek tek ya da ZIP olarak indirir, puan ve not girer. Birebir aynı dosyayı teslim edenler işaretlenir.
 - **Sonuçlar:** diğer sorular otomatik puanlanır. Dosya soruları puanlanana kadar sonuç "puan bekliyor" görünür.
 
+- **Şu an sınavda olanlar:** sınavın sayfasında kimlerin sınavda olduğu, IP adresleri ve uyarılar görünür. Öğrencinin cihazı bozulursa **Cihaz kilidini aç** ile başka cihazdan devam etmesine izin verilir.
+- Sınav sürerken IP adresi değişen ve ikinci cihazdan girilmeye çalışılan öğrenciler burada ve Sonuçlar'da ⚑ ile işaretlenir.
+
 ### Yönetici (ek olarak)
+- **Kayıtlar:** girişler, hatalı denemeler, sınav başlama ve teslimleri, cevap değişiklikleri, dosya teslimleri, puan, soru, sınav ve kişi değişiklikleri. Filtrelenir, CSV olarak iner.
 - Bütün sınavları görür, sınav ayarlarından eğitmenlere yetki verir.
 - **Kişiler:** öğrenci, eğitmen ve yönetici ekler; öğrencileri Excel'den aktarır, kod listesini indirir.
 - **Genel Bakış ve Notlar:** sınav özeti ve öğrenci notları, Excel olarak indirilebilir.
@@ -52,6 +57,9 @@ Kendi sunucunuzda çalışan çevrim içi sınav sistemi. Öğrenciler, eğitmen
 - Her gün **otomatik yedek** (son 14 gün).
 - Tek satırla **kurulum ve güncelleme**; verilerle birlikte **başka sunucuya taşıma**; **yük testi**; **sıfırlama**.
 - Aynı adresten çok sayıda yanlış kod denenirse 10 dakika bekletme. Yüklenen dosyalar tarayıcıda betik çalıştıramaz. Öğrenci dosyalarını yalnızca yetkili eğitmenler indirebilir.
+
+- **Kayıtlar 90 gün saklanır.** Değiştirmek için `.env` dosyasına `KAYIT_GUN=30` gibi bir satır ekleyip `sudo bash kur.sh` çalıştırın. Silinen kayıtlar, yedeklerin süresi dolana kadar yedeklerde kalır. Hatalı girişte yazılan kodlar maskelenir. IP adresi kişisel veridir; öğrenciye sınav kuralları ekranında bilgi verilir.
+- Sıfırlama kayıtları silmez.
 
 ### Sistemde olmayanlar
 - Sonuçların e-postayla gönderilmesi, öğrencinin puanını görmesi
@@ -406,6 +414,7 @@ Sonra eski sunucudaki sistemi kapatın (`cd /opt/sinav-sistemi && sudo docker co
 
 | Yol | Ne işe yarar |
 |---|---|
+| `app/kayit.js` | Giriş, cevap ve değişiklik kayıtları |
 | `kurulum.sh` | GitHub'dan indirip kurar ya da günceller |
 | `kur.sh` | Sistemi derleyip başlatır, web sunucusu ayarını üretir |
 | `sifirla.sh` | Yönetici dışında bütün verileri siler (önce yedek alır) |

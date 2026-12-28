@@ -179,7 +179,9 @@
     <h1 id="rTitle"></h1>
     <ul class="facts" id="rFacts"></ul>
     <div class="rules" id="rText"></div>
-    <p class="muted">Süre, Başla düğmesine bastığınız anda işlemeye başlar ve durdurulamaz. Sayfa kapanırsa aynı kodla girip kaldığınız yerden devam edebilirsiniz.</p>
+    <p class="muted">Süre, Başla düğmesine bastığınız anda işlemeye başlar ve durdurulamaz. Sayfa kapanırsa aynı tarayıcıdan aynı kodla girip kaldığınız yerden devam edebilirsiniz.</p>
+    <p class="muted"><b>Tek cihaz:</b> Sınavı yalnızca başlattığınız cihaz ve tarayıcıdan sürdürebilirsiniz, ikinci erişim engellenir. Gizli pencere kullanmayın.</p>
+    <p class="muted"><b>Kayıt bilgilendirmesi:</b> Sınav güvenliği için IP adresiniz, tarayıcı türünüz, giriş zamanlarınız ve cevap değişiklikleriniz kaydedilir. Kayıtları yalnızca yönetici ve sınavın yetkili eğitmenleri görür, <span id="logDays">90</span> gün sonra silinir.</p>
     <label class="agree"><input type="checkbox" id="rOk"> <span>Kuralları okudum ve kabul ediyorum.</span></label>
     <div class="two"><button id="rBack">Vazgeç</button><button id="rStart" class="primary" disabled>Sınava başla</button></div>
     <div id="rErr" class="error"></div>
@@ -232,10 +234,21 @@ function call(fn) {
   const args = Array.prototype.slice.call(arguments, 1);
   return callApi(fn, args, 0);
 }
+/* Sınav, başladığı tarayıcıya bağlanır. Kimlik bu tarayıcıda saklanır. */
+let deviceId = '';
+function device() {
+  if (deviceId) return deviceId;
+  try { deviceId = localStorage.getItem('sga-cihaz') || ''; } catch (e) {}
+  if (!deviceId) {
+    deviceId = Array.from(crypto.getRandomValues(new Uint8Array(20)), b => b.toString(16).padStart(2, '0')).join('');
+    try { localStorage.setItem('sga-cihaz', deviceId); } catch (e) {}
+  }
+  return deviceId;
+}
 async function callApi(fn, args, attempt) {
   let res, data;
   try {
-    res = await fetch('/api/' + fn, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(args), cache: 'no-store' });
+    res = await fetch('/api/' + fn, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cihaz': device() }, body: JSON.stringify(args), cache: 'no-store' });
     data = await res.json();
   } catch (e) {
     // Ağ kesintisi: kısa aralıklarla birkaç kez yeniden dener.
@@ -370,7 +383,7 @@ function renderList(data) {
 
 function startExam(x) {
   if (x.status === 'devam') return beginExam(x, false);
-  $('rTitle').textContent = x.title;
+  $('rTitle').textContent = x.title; $('logDays').textContent = S.logDays || 90;
   const f = $('rFacts'); f.innerHTML = '';
   [x.minutes + ' dakika', x.count + ' soru'].forEach(t => f.appendChild(el('li', { text: t })));
   $('rText').textContent = x.rules || x.desc || '';
@@ -387,7 +400,7 @@ async function beginExam(x, accepted) {
     const d = await call('apiStart', S.code, x.id, accepted);
     S.exam = d; S.idx = 0; S.answers = Object.assign({}, d.saved || {}); S.flags = {}; S.files = {}; S.up = {};
     d.questions.forEach(q => { if (q.file) S.files[q.key] = q.file; });
-    S.offset = d.serverNow - Date.now(); S.dirty = false; S.submitting = false;
+    S.offset = d.serverNow - Date.now(); S.dirty = false; S.submitting = false; S.locked = false;
     $('examTitle').textContent = d.title; $('saveState').textContent = ''; $('examErr').textContent = '';
     show('exam'); renderNav(); renderQ(); startTimer();
   } catch (e) { $(accepted ? 'rErr' : 'listErr').textContent = e.message; }
@@ -508,7 +521,7 @@ function sendFile(q, file) {
   const x = u.xhr = new XMLHttpRequest();
   const end = err => { u.xhr = null; u.err = err; redraw(); if (S.afterUpload && !uploading()) { const f = S.afterUpload; S.afterUpload = null; f(); } };
   x.open('POST', '/yukle');
-  const h = { 'X-Giris-Kodu': S.code, 'X-Sinav': exam.examId, 'X-Soru': q.key, 'X-Dosya-Adi': file.name };
+  const h = { 'X-Giris-Kodu': S.code, 'X-Sinav': exam.examId, 'X-Soru': q.key, 'X-Dosya-Adi': file.name, 'X-Cihaz': device() };
   Object.keys(h).forEach(k => x.setRequestHeader(k, encodeURIComponent(h[k])));
   x.setRequestHeader('Content-Type', 'application/octet-stream');
   x.upload.onprogress = e => {
@@ -546,9 +559,10 @@ async function saveNow() {
   } catch (e) {
     S.dirty = true;
     $('saveState').textContent = 'Kaydedilemedi, tekrar denenecek';
+    if (/başka bir cihazda/.test(e.message)) { S.locked = true; $('saveState').textContent = 'Kaydedilmiyor'; $('examErr').textContent = e.message; }
   } finally {
     S.saving = false;
-    if (S.dirty) { clearTimeout(S.saveTimer); S.saveTimer = setTimeout(saveNow, 8000); }
+    if (S.dirty && !S.locked) { clearTimeout(S.saveTimer); S.saveTimer = setTimeout(saveNow, 8000); }
   }
 }
 

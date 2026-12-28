@@ -34,6 +34,59 @@ const DEFAULT_TYPES = 'pdf, docx, xlsx, pptx, txt, log, png, jpg, jpeg, zip, pca
 /* Öğrenci arayüzünün çağırdığı fonksiyonlar                           */
 /* ------------------------------------------------------------------ */
 
+/* server.js her istekten önce doldurur: {ip, net, device}. Boşsa cihaz denetimi yapılmaz. */
+var REQ = null;
+/* Bu istekte oluşan kayıtlar; server.js veritabanına yazar. */
+var LOGS = [];
+var LAST_BLOCK = {};   // aynı cihazın art arda kayıt denemeleri dakikada bir kez sayılır
+const DEVICE_ERROR = 'Bu kodla başka bir cihazda ya da tarayıcıda sınav sürüyor. İkinci erişime izin verilmiyor. Cihaz değiştirmeniz gerekiyorsa gözetmeninize başvurun.';
+
+function log_(tur, student, examId, detay, uyari, noReq) {
+  if (REQ) LOGS.push({ tur: tur, uyari: !!uyari, kod: student.code, ad: student.name, sinav: examId, detay: detay, istek: !noReq });
+}
+
+/**
+ * Sınavı süren öğrencinin kodu yalnızca sınavı başlattığı cihazda çalışır; başka cihaz engellenir ve kaydedilir.
+ * Aynı cihazın IP adresi değişirse engellenmez, işaretlenir. mode: 'giris' | 'basla' | 'kayit'
+ * Cihaz sütunu: boş = henüz bağlanmamış, "?x" = kilit açılmış (x eski cihaz), diğer = bağlı cihaz.
+ */
+function guardDevice_(student, mode) {
+  if (!REQ) return;
+  const sh = sheet_(TAB.SESSIONS), now = Date.now();
+  rows_(TAB.SESSIONS).forEach((r, i) => {
+    if (normCode_(r[0]) !== student.code || String(r[6]).trim() !== 'Devam' || now > new Date(r[3]).getTime() + GRACE_MS) return;
+    const row = i + 2, exam = String(r[1]).trim(), dev = String(r[9] || ''), open = dev.charAt(0) === '?';
+    if (dev && dev !== REQ.device && !(open && (mode !== 'kayit' || dev.slice(1) === REQ.device))) {
+      const key = student.code + '|' + REQ.device + '|' + REQ.net + '|' + mode;
+      if (mode === 'kayit' && now - (LAST_BLOCK[key] || 0) < 60000) throw new Error(DEVICE_ERROR);
+      LAST_BLOCK[key] = now;
+      sh.getRange(row, 12).setValue((Number(r[11]) || 0) + 1);
+      log_('İkinci cihaz engellendi', student, exam, { giris: 'Giriş denemesi', basla: 'Sınava girme denemesi', kayit: 'Cevap/dosya gönderme denemesi' }[mode], true);
+      throw new Error(DEVICE_ERROR);
+    }
+    if (mode === 'giris') return;
+    if (REQ.device && (!dev || (open && mode === 'basla'))) sh.getRange(row, 10).setValue(REQ.device);
+    const nets = parseList_(r[10]);
+    if (REQ.net && nets.indexOf(REQ.net) < 0) {
+      sh.getRange(row, 11).setValue(JSON.stringify(nets.concat(REQ.net).slice(-20)));
+      if (nets.length) log_('Farklı IP', student, exam, 'Önceki: ' + nets.join(', ') + ' · Yeni: ' + REQ.net, true);
+    }
+  });
+}
+
+/** Değişen cevapları kaydeder. */
+function logAnswers_(student, examId, s, now) {
+  if (!REQ) return;
+  let qmap = null;
+  s.plan.forEach((p, i) => {
+    const a = s.saved[p.id] || '', b = now[p.id] || '';
+    if (a === b) return;
+    qmap = qmap || indexBy_(readQuestions_(), 'id');
+    const q = qmap[p.id];
+    if (q) log_('Cevap', student, examId, 'Soru ' + (i + 1) + ' (' + p.id + '): ' + (displayAnswer_(q, a) || '(boş)') + ' → ' + (displayAnswer_(q, b) || '(boş)'));
+  });
+}
+
 function apiLogin(code) {
   let student;
   try { student = findStudent_(code); }
@@ -44,6 +97,7 @@ function apiLogin(code) {
     if (!t) throw e;
     return { staff: true, panelUrl: ScriptApp.getService().getUrl() + '?p=panel' };
   }
+  guardDevice_(student, 'giris');
   const now = new Date();
   const exams = readExams_().filter(e => e.active);
   const list = exams.map(e => {
@@ -71,7 +125,9 @@ function apiStart(code, examId, accepted) {
   const exam = findExam_(examId);
   return withLock_(() => {
     const now = new Date();
+    guardDevice_(student, 'basla');
     let s = findSession_(student.code, exam.id);
+    if (s && s.status === 'Devam' && now.getTime() <= s.deadline.getTime() + GRACE_MS) log_('Sınava döndü', student, exam.id, '');
     if (s && s.status === 'Tamamlandı') throw new Error('Bu sınavı zaten tamamladınız.');
     if (s && now.getTime() > s.deadline.getTime() + GRACE_MS) {
       finalize_(s, student, exam, s.saved, 'Süre doldu');
@@ -92,7 +148,8 @@ function apiStart(code, examId, accepted) {
       let deadline = new Date(now.getTime() + exam.minutes * 60000);
       if (exam.close && exam.close < deadline) deadline = exam.close;
       sheet_(TAB.SESSIONS).appendRow([student.code, exam.id, now, deadline, JSON.stringify(plan), '{}', 'Devam', now,
-        exam.rules ? now : '']);
+        exam.rules ? now : '', REQ ? REQ.device : '', REQ && REQ.net ? JSON.stringify([REQ.net]) : '[]', 0]);
+      log_('Sınava başladı', student, exam.id, 'Süre sonu: ' + fmtDate_(deadline));
       s = findSession_(student.code, exam.id);
     }
     const qmap = indexBy_(readQuestions_(), 'id');
@@ -121,7 +178,9 @@ function apiSave(code, examId, answers) {
     const s = findSession_(student.code, String(examId));
     if (!s || s.status !== 'Devam') throw new Error('Aktif bir sınav oturumu bulunamadı.');
     if (Date.now() > s.deadline.getTime() + GRACE_MS) throw new Error('Süre doldu.');
+    guardDevice_(student, 'kayit');
     const clean = cleanAnswers_(answers, s.plan);
+    logAnswers_(student, String(examId), s, clean);
     const sh = sheet_(TAB.SESSIONS);
     sh.getRange(s.row, 6).setValue(JSON.stringify(clean));
     sh.getRange(s.row, 8).setValue(new Date());
@@ -136,8 +195,10 @@ function apiSubmit(code, examId, answers, auto) {
     const s = findSession_(student.code, exam.id);
     if (!s) throw new Error('Sınav oturumu bulunamadı.');
     if (s.status === 'Tamamlandı') return { ok: true };
+    guardDevice_(student, 'kayit');
     const late = Date.now() > s.deadline.getTime() + GRACE_MS;
     const final = late ? s.saved : cleanAnswers_(answers, s.plan);
+    logAnswers_(student, exam.id, s, final);
     finalize_(s, student, exam, final, late || auto ? 'Süre doldu' : 'Öğrenci teslim etti');
     return { ok: true };
   });
@@ -152,6 +213,7 @@ function uploadCheck_(code, examId, qid, origName) {
   const s = findSession_(student.code, exam.id);
   if (!s || s.status !== 'Devam') throw new Error('Aktif bir sınav oturumu bulunamadı.');
   if (Date.now() > s.deadline.getTime() + GRACE_MS) throw new Error('Süre doldu. Yeni dosya yüklenemez.');
+  guardDevice_(student, 'kayit');
   const p = s.plan.filter(x => x.id === String(qid))[0];
   const q = p && readQuestions_().filter(x => x.id === p.id)[0];
   if (!q || q.type !== TYPE.FILE) throw new Error('Bu soruya dosya yüklenmez.');
@@ -386,6 +448,7 @@ function finalize_(s, student, exam, answers, how) {
   const ses = sheet_(TAB.SESSIONS);
   ses.getRange(s.row, 6, 1, 3).setValues([[JSON.stringify(answers || {}), 'Tamamlandı', now]]);
   refreshResult_(exam.id, student.code);
+  log_('Teslim', student, exam.id, how, false, how === 'Süre doldu');
 }
 
 /**
@@ -1169,7 +1232,43 @@ function tApiResults(code) {
   finalizeExpired_();
   const ids = {};
   readExams_().filter(e => canExam_(t, e)).forEach(e => { ids[e.id] = e.title; });
-  return { exams: ids, results: rows_(TAB.RESULTS).filter(r => ids[String(r[1]).trim()]).map(resultRow_), questions: questionStats_(ids) };
+  return { exams: ids, results: rows_(TAB.RESULTS).filter(r => ids[String(r[1]).trim()]).map(resultRow_).map(addFlags_(sessionFlags_())), questions: questionStats_(ids) };
+}
+
+/** {'KOD|SINAV': {ips, blocked}}: sınav sürerken görülen farklı ağ sayısı ve engellenen ikinci cihaz denemesi. */
+function sessionFlags_() {
+  const m = {};
+  rows_(TAB.SESSIONS).forEach(r => { m[normCode_(r[0]) + '|' + String(r[1]).trim()] = { ips: parseList_(r[10]).length, blocked: Number(r[11]) || 0 }; });
+  return m;
+}
+function addFlags_(m) { return r => { const f = m[r.code + '|' + r.exam] || {}; return Object.assign(r, { ips: f.ips || 0, blocked: f.blocked || 0 }); }; }
+
+/** Sınavı süren öğrenciler. */
+function tApiLive(code, examId) {
+  const e = examFor_(findTeacher_(code), examId);
+  finalizeExpired_();
+  const names = indexBy_(peopleRows_(TAB.STUDENTS, 5), 'code');
+  return rows_(TAB.SESSIONS).filter(r => String(r[1]).trim() === e.id && String(r[6]).trim() === 'Devam').map(r => {
+    const c = normCode_(r[0]), dev = String(r[9] || '');
+    return { code: c, name: names[c] ? names[c].name : c, start: fmtDate_(new Date(r[2])), end: fmtDate_(new Date(r[3])), saved: r[7] ? fmtDate_(new Date(r[7])) : '',
+      ips: parseList_(r[10]), blocked: Number(r[11]) || 0, lock: !dev ? 'yok' : dev.charAt(0) === '?' ? 'acik' : 'kilitli' };
+  });
+}
+
+/** Cihazı bozulan öğrencinin sınava başka cihazdan devam etmesine izin verir: sıradaki giren cihaz bağlanır. */
+function tApiUnlock(code, examId, studentCode) {
+  const e = examFor_(findTeacher_(code), examId), c = normCode_(studentCode);
+  return withLock_(() => {
+    const s = findSession_(c, e.id);
+    if (!s || s.status !== 'Devam') throw new Error('Öğrencinin bu sınavda süren bir oturumu yok.');
+    // Kilit öğrencinin süren bütün sınavları için açılır; yoksa diğer sınav girişi yine engellerdi.
+    const sh = sheet_(TAB.SESSIONS);
+    rows_(TAB.SESSIONS).forEach((r, i) => {
+      const d = String(r[9] || '');
+      if (normCode_(r[0]) === c && String(r[6]).trim() === 'Devam' && d && d.charAt(0) !== '?') sh.getRange(i + 2, 10).setValue('?' + d);
+    });
+    return { ok: true };
+  });
 }
 
 /** server.js indirme bağlantısı üretirken kullanır. Seçilen teslimlerin geçerli dosyaları. */

@@ -26,7 +26,7 @@ async function api(fn, ...a) {
   const t0 = Date.now();
   let ok = false, err = '';
   try {
-    const res = await fetch(URL_ + '/api/' + fn, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(a) });
+    const res = await fetch(URL_ + '/api/' + fn, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cihaz': 'yuk-' + a[0] }, body: JSON.stringify(a) });
     const d = await res.json();
     if (!d.ok) { err = d.error; throw new Error(fn + ': ' + d.error); }
     ok = true;
@@ -41,7 +41,7 @@ const crypto = require('crypto');
 async function upload(code, q) {
   const t0 = Date.now(), s = stats.yukle || (stats.yukle = { t: [], err: 0, msgs: {} });
   try {
-    const res = await fetch(URL_ + '/yukle', { method: 'POST', headers: { 'X-Giris-Kodu': code, 'X-Sinav': 'YUK-TESTI', 'X-Soru': q, 'X-Dosya-Adi': 'deneme.pcap', 'Content-Type': 'application/octet-stream' }, body: crypto.randomBytes(FILE_KB * 1024) });
+    const res = await fetch(URL_ + '/yukle', { method: 'POST', headers: { 'X-Giris-Kodu': code, 'X-Sinav': 'YUK-TESTI', 'X-Soru': q, 'X-Dosya-Adi': 'deneme.pcap', 'X-Cihaz': 'yuk-' + code, 'Content-Type': 'application/octet-stream' }, body: crypto.randomBytes(FILE_KB * 1024) });
     const d = await res.json();
     if (!d.ok) throw new Error('yukle: ' + d.error);
   } catch (e) { s.err++; s.msgs[e.message] = (s.msgs[e.message] || 0) + 1; throw e; } finally { s.t.push(Date.now() - t0); }

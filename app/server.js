@@ -4,6 +4,7 @@
  * Ortam değişkenleri:
  *   PORT (3000), DATA_DIR (/data), TZ_SINAV (Europe/Istanbul), BASE_URL (örn. https://sinav.alanadi.com, boşsa istekten alınır)
  *   YEDEK_GUN (14): kaç günlük otomatik yedek saklanacağı
+ *   KAYIT_GUN (90): giriş, cevap ve değişiklik kayıtlarının kaç gün saklanacağı
  */
 const http = require('http');
 const fs = require('fs');
@@ -15,6 +16,8 @@ const { cleanupLoadTest } = require('./yuktesti');
 const { resetData } = require('./sifirla');
 const { mirrorFiles, receive, sendZip, emptyDir } = require('./dosyalar');
 const crypto = require('crypto');
+const net = require('net');
+const { Kayit, ACTIONS, netOf, browserOf, maskCode } = require('./kayit');
 
 const PORT = Number(process.env.PORT || 3000);
 const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(__dirname, '..', 'data'));
@@ -30,6 +33,8 @@ emptyDir(TMP);   // yarım kalmış yüklemeler
 
 const book = new Book(path.join(DATA_DIR, 'sinav.db'), TZ);
 ensureInitialData(book, DATA_DIR);
+const kayit = new Kayit(book.db, Number(process.env.KAYIT_GUN) > 0 ? Number(process.env.KAYIT_GUN) : 90);
+kayit.purge();
 
 let currentBase = (process.env.BASE_URL || '').replace(/\/+$/, '');
 const rt = createRuntime({ book, codeFile: path.join(__dirname, 'Code.gs'), uploadDir: UPLOADS, baseUrl: () => currentBase });
@@ -75,10 +80,53 @@ function baseFromRequest(req) {
 }
 // Ters vekil (Caddy/nginx) arkasında gerçek istemci adresi X-Forwarded-For listesinin son öğesidir.
 const TRUST_PROXY = process.env.TRUST_PROXY !== '0';
+// Bağlantı Cloudflare vekilinden geldiyse (turuncu bulut) öğrencinin adresi CF-Connecting-IP başlığındadır.
+const CF = new net.BlockList();
+['173.245.48.0/20', '103.21.244.0/22', '103.22.200.0/22', '103.31.4.0/22', '141.101.64.0/18', '108.162.192.0/18', '190.93.240.0/20', '188.114.96.0/20',
+  '197.234.240.0/22', '198.41.128.0/17', '162.158.0.0/15', '104.16.0.0/13', '104.24.0.0/14', '172.64.0.0/13', '131.0.72.0/22']
+  .forEach(c => { const [a, b] = c.split('/'); CF.addSubnet(a, Number(b), 'ipv4'); });
+['2400:cb00::/32', '2606:4700::/32', '2803:f800::/32', '2405:b500::/32', '2405:8100::/32', '2a06:98c0::/29', '2c0f:f248::/32']
+  .forEach(c => { const [a, b] = c.split('/'); CF.addSubnet(a, Number(b), 'ipv6'); });
 function clientIp(req) {
+  let ip = String(req.socket.remoteAddress || '');
   const xff = String(req.headers['x-forwarded-for'] || '');
-  if (TRUST_PROXY && xff) { const list = xff.split(',').map(s => s.trim()).filter(Boolean); if (list.length) return list[list.length - 1]; }
-  return String(req.socket.remoteAddress || '');
+  if (TRUST_PROXY && xff) {
+    const list = xff.split(',').map(s => s.trim()).filter(Boolean);
+    if (list.length) ip = list[list.length - 1];
+    const cf = String(req.headers['cf-connecting-ip'] || '').trim(), v = net.isIP(ip);
+    if (v && net.isIP(cf) && CF.check(ip, v === 6 ? 'ipv6' : 'ipv4')) ip = cf;
+  }
+  return ip.replace(/^::ffff:(?=\d+\.)/i, '');
+}
+
+/* ---------- Kayıtlar ---------- */
+const deviceOf = req => String(req.headers['x-cihaz'] || '').replace(/[^\w-]/g, '').slice(0, 64);
+const meta = req => ({ ip: clientIp(req), tarayici: browserOf(req.headers['user-agent']) });
+function record(list) { try { kayit.write(list); } catch (e) { console.error('[kayit]', e.message); } }
+/** Code.gs işlemini isteğin IP ve cihaz bilgisiyle çalıştırır, oluşan kayıtları yazar. f eşzamanlı olmalı. */
+function withReq(req, f) {
+  const m = meta(req);
+  rt.ctx.REQ = { ip: m.ip, net: netOf(m.ip), device: deviceOf(req) };
+  try { return f(); } finally {
+    rt.ctx.REQ = null;
+    record(rt.ctx.LOGS.splice(0).map(x => x.istek ? Object.assign({}, x, m) : x));
+  }
+}
+const lastLogin = new Map();
+function logLogin(req, who, tur) {
+  const m = meta(req), k = who.code + '|' + m.ip + '|' + deviceOf(req), now = Date.now();
+  if (now - (lastLogin.get(k) || 0) < 120000) return;   // sınav listesi yenilenince yeniden yazılmaz
+  if (lastLogin.size > 5000) lastLogin.clear();
+  lastLogin.set(k, now);
+  record([Object.assign({ tur, kod: tur === 'Giriş' ? who.code : '', ad: who.name }, m)]);
+}
+function logFail(req, code) {
+  noteFail(clientIp(req));
+  record([Object.assign({ tur: 'Hatalı giriş', uyari: true, detay: 'Yazılan kod: ' + maskCode(code) + (blocked(clientIp(req)) ? ' · Bu adres 10 dakika bekletiliyor' : '') }, meta(req))]);
+}
+function logAction(req, code, tur, detay, sinav) {
+  let ad = ''; try { ad = rt.ctx.findTeacher_(code).name; } catch (e) {}
+  record([Object.assign({ tur, ad, sinav: sinav || '', detay }, meta(req))]);
 }
 
 /* ---------- Kod deneme sınırı: aynı IP'den çok sayıda yanlış kod ---------- */
@@ -121,7 +169,9 @@ async function handleApi(req, res, name) {
     try {
       if (!rt.ctx.findTeacher_(args[0]).admin) throw new Error('Bu işlem için yönetici kodu gerekir.');
       const ts = formatDate(new Date(), TZ, "yyyy-MM-dd'_'HH-mm-ss");
-      return sendJson(res, 200, { ok: true, r: resetData(book, String(args[1] || ''), DATA_DIR, ts) });
+      const r = resetData(book, String(args[1] || ''), DATA_DIR, ts);
+      logAction(req, args[0], 'Sıfırlama', args[1] === 'hepsi' ? 'Yönetici dışındaki bütün veriler silindi' : 'Notlar silindi');
+      return sendJson(res, 200, { ok: true, r });
     } catch (e) {
       if (/bulunamadı/.test(e.message)) noteFail(ip);
       return sendJson(res, 200, { ok: false, error: e.message });
@@ -131,11 +181,21 @@ async function handleApi(req, res, name) {
     // Yük testi verilerini siler; yalnızca yönetici kodu ile.
     try {
       if (!rt.ctx.findTeacher_(args[0]).admin) throw new Error('Bu işlem için yönetici kodu gerekir.');
-      return sendJson(res, 200, { ok: true, r: cleanupLoadTest(book, DATA_DIR) });
+      const r = cleanupLoadTest(book, DATA_DIR);
+      kayit.removeLoadTest();
+      return sendJson(res, 200, { ok: true, r });
     } catch (e) {
       if (/bulunamadı/.test(e.message)) noteFail(ip);
       return sendJson(res, 200, { ok: false, error: e.message });
     }
+  }
+  if (name === 'aApiKayitlar') {
+    try {
+      if (!rt.ctx.findTeacher_(args[0]).admin) throw new Error('Bu işlem için yönetici yetkisi gerekiyor.');
+      const f = args[1] || {};
+      if (f.hepsi) logAction(req, args[0], 'Dosya indirme', 'Kayıtlar indirildi');
+      return sendJson(res, 200, { ok: true, r: kayit.read(f) });
+    } catch (e) { if (/kodu bulunamadı/.test(e.message)) noteFail(ip); return sendJson(res, 200, { ok: false, error: e.message }); }
   }
   if (name === 'tApiDownload') {
     // Teslim dosyaları herkese açık değildir: yetki denetlenir ve kısa ömürlü, tek kullanımlık bağlantı verilir.
@@ -146,15 +206,22 @@ async function handleApi(req, res, name) {
       if (list.reduce((a, f) => a + f.size, 0) > 3.5e9) throw new Error('Toplam boyut tek ZIP için çok büyük. Soru seçip ayrı ayrı indirin.');
       const token = crypto.randomBytes(24).toString('hex');
       tickets.set(token, { list: JSON.parse(JSON.stringify(list)), zip: !o.file, exam: String(o.exam), t: Date.now() });
+      logAction(req, args[0], 'Dosya indirme', o.file ? list[0].name : list.length + ' dosya ZIP olarak', o.exam);
       return sendJson(res, 200, { ok: true, r: { url: '/indir/' + token } });
     } catch (e) { if (/kodu bulunamadı/.test(e.message)) noteFail(ip); return sendJson(res, 200, { ok: false, error: e.message }); }
   }
   try {
-    const r = rt.call(name, args);
+    const act = Object.prototype.hasOwnProperty.call(ACTIONS, name) ? ACTIONS[name] : null;
+    let old = null;
+    if (act) try { old = act[1](rt.ctx, args); } catch (e) {}
+    const r = withReq(req, () => rt.call(name, args));
+    if (act) try { logAction(req, args[0], act[0], act[2](rt.ctx, args, old, r), act[3] ? act[3](args, r) : ''); } catch (e) { console.error('[kayit]', e.message); }
+    if (name === 'apiLogin' && !r.staff) { r.kayitGun = kayit.days; logLogin(req, r, 'Giriş'); }
+    if (name === 'tApiLogin') logLogin(req, r, 'Panel girişi');
     return sendJson(res, 200, { ok: true, r });
   } catch (e) {
     if (e.status === 404) return sendJson(res, 404, { ok: false, error: e.message });
-    if (LOGIN_FNS.has(name) && /bulunamadı/.test(e.message)) noteFail(ip);
+    if (LOGIN_FNS.has(name) && /bulunamadı/.test(e.message)) logFail(req, args[0]);
     return sendJson(res, 200, { ok: false, error: String(e.message || 'Beklenmeyen hata.') });
   }
 }
@@ -171,7 +238,7 @@ async function handleUpload(req, res) {
   const id = crypto.randomBytes(12).toString('hex'), tmp = path.join(TMP, id);
   let err = null;
   try {
-    rt.ctx.uploadCheck_(code, exam, q, orig);
+    try { withReq(req, () => rt.ctx.uploadCheck_(code, exam, q, orig)); } finally { book.flush(); }
     if (Number(req.headers['content-length']) > MAX_FILE) throw new Error('Dosya 20 MB sınırını aşıyor.');
   } catch (e) { err = e; if (/kodu bulunamadı/.test(e.message)) noteFail(clientIp(req)); }
   try {
@@ -188,6 +255,7 @@ async function handleUpload(req, res) {
       });
     } finally { book.flush(); }
     r.oldIds.forEach(o => fs.rm(path.join(FILES, o), { recursive: true, force: true }, () => {}));   // yalnızca son dosya saklanır
+    record([Object.assign({ tur: 'Dosya teslimi', kod: code.trim().toUpperCase(), ad: rt.ctx.findStudent_(code).name, sinav: exam, detay: r.file.name + ' (' + orig + ')' }, meta(req))]);
     sendJson(res, 200, { ok: true, r: r.file });
   } catch (e) {
     fs.rm(tmp, { force: true }, () => {});
@@ -261,6 +329,7 @@ function backupNow() {
     const files = fs.readdirSync(BACKUPS).filter(f => /^sinav-\d{4}-\d{2}-\d{2}\.db$/.test(f)).sort();
     files.slice(0, Math.max(0, files.length - KEEP_DAYS)).forEach(f => fs.unlinkSync(path.join(BACKUPS, f)));
     mirrorFiles(DATA_DIR, KEEP_DAYS);
+    kayit.purge();
     console.log('[yedek] ' + file);
   } catch (e) { console.error('[yedek] başarısız:', e.message); }
 }
@@ -276,4 +345,4 @@ process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);
 
 server.listen(PORT, () => console.log('Sınav sistemi çalışıyor: http://localhost:' + PORT + ' (API: ' + rt.functions.length + ' işlem)'));
-module.exports = { server, book, rt };
+module.exports = { server, book, rt, kayit };

@@ -17,7 +17,7 @@ HEADERS['Sorular'] = QUESTION_HEADER;
 const TAIL = {
   'Sonuçlar': ['Teslim Zamanı', 'Sınav Kodu', 'Öğrenci Kodu', 'Ad Soyad', 'Puan', 'Toplam Puan', 'Yüzde', 'Doğru', 'Yanlış', 'Boş', 'Süre (dk)', 'Teslim Şekli', 'Değerlendirme Bekleyen'],
   'Cevaplar': ['Teslim Zamanı', 'Sınav Kodu', 'Öğrenci Kodu', 'Soru Sekmesi', 'Soru ID', 'Verilen Cevap', 'Doğru Cevap', 'Sonuç (1 doğru, 0 değil)', 'Alınan Puan', 'Soru Puanı'],
-  'Oturumlar': ['Öğrenci Kodu', 'Sınav Kodu', 'Başlama', 'Bitiş Sınırı', 'Soru Listesi', 'Kayıtlı Cevaplar', 'Durum', 'Son Kayıt', 'Kural Onayı'],
+  'Oturumlar': ['Öğrenci Kodu', 'Sınav Kodu', 'Başlama', 'Bitiş Sınırı', 'Soru Listesi', 'Kayıtlı Cevaplar', 'Durum', 'Son Kayıt', 'Kural Onayı', 'Cihaz', 'IP Adresleri', 'Engellenen Giriş'],
   'Teslimler': ['Dosya No', 'Yükleme Zamanı', 'Sınav Kodu', 'Öğrenci Kodu', 'Kayıt No', 'Ad Soyad', 'Soru ID', 'Soru No', 'Sürüm', 'Dosya Adı', 'Orijinal Ad', 'Boyut (bayt)', 'SHA-256'],
   'Değerlendirme': ['Sınav Kodu', 'Öğrenci Kodu', 'Soru ID', 'Puan', 'Not', 'Değerlendiren', 'Zaman']
 };

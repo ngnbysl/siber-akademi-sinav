@@ -180,6 +180,50 @@ const A = 'YONETICI';
     assert.strictEqual(C('tApiResults', T).results.find(r => r.code === k).score, 25 + qs[2].points);
   }
 
+  /* Tek cihaz, farklı IP ve kayıtlar */
+  {
+    const { kayit } = require('../server');
+    const X = C('tApiSaveExam', T, { title: 'Cihaz', minutes: 30, active: true }, true).id;
+    const q = C('tApiSaveQuestion', T, X, { isNew: true, type: 'Çoktan seçmeli', text: 'c', options: ['x', 'y'], correct: 'B', points: 10 }).id;
+    const f = C('tApiSaveQuestion', T, X, { isNew: true, type: 'Dosya yükleme', text: 'd', fileTypes: 'pdf', points: 10 }).id;
+    const k = C('aApiAddStudents', A, [{ name: 'Tek Cihaz' }]).added[0].code;
+    const is = (cihaz, ip) => async (fn, ...a) => (await fetch(URL_ + '/api/' + fn, { method: 'POST', headers: { 'X-Cihaz': cihaz, 'X-Forwarded-For': ip }, body: JSON.stringify(a) })).json();
+    const pc = is('cihaz-1', '10.0.0.5'), pcYeniIp = is('cihaz-1', '88.1.2.3'), tel = is('cihaz-2', '10.0.0.5');
+    const gizli = (d, re) => { assert.strictEqual(d.ok, false); assert.match(d.error, re); };
+    assert.ok((await pc('apiLogin', k)).ok && (await tel('apiLogin', k)).ok, 'sınav başlamadan giriş serbest');
+    assert.ok((await pc('apiStart', k, X, true)).ok);
+    for (const d of [await tel('apiLogin', k), await tel('apiStart', k, X, true), await tel('apiSave', k, X, { [q]: 'A' }), await tel('apiSubmit', k, X, {}, false), await post('apiLogin', k)]) gizli(d, /erişime izin/);
+    gizli(await (await fetch(URL_ + '/yukle', { method: 'POST', headers: { 'X-Giris-Kodu': k, 'X-Sinav': X, 'X-Soru': f, 'X-Dosya-Adi': 'a.pdf', 'X-Cihaz': 'cihaz-2' }, body: 'x' })).json(), /erişime izin/);
+    assert.ok((await pc('apiSave', k, X, { [q]: 'A' })).ok);
+    assert.ok((await pcYeniIp('apiSave', k, X, { [q]: 'B' })).ok, 'farklı IP engellenmez');
+    const canli = () => C('tApiLive', T, X)[0];
+    assert.deepStrictEqual([canli().ips, canli().blocked, canli().lock], [['10.0.0.5', '88.1.2.3'], 5, 'kilitli']);
+    assert.ok(!JSON.stringify(canli()).includes('cihaz-1'));
+    assert.throws(() => C('tApiUnlock', 'EGITMEN2', X, k), /yetkiniz/);
+    assert.ok((await post('tApiUnlock', T, X, k)).ok);
+    assert.ok((await pc('apiSave', k, X, { [q]: 'B' })).ok, 'yeni cihaz girene kadar eskisi çalışır');
+    assert.ok((await tel('apiLogin', k)).ok && (await tel('apiStart', k, X)).ok);
+    gizli(await pc('apiSave', k, X, { [q]: 'A' }), /erişime izin/);
+    assert.ok((await tel('apiSubmit', k, X, { [q]: 'B' }, false)).ok);
+    const r = C('tApiResults', T).results.find(r => r.code === k);
+    assert.deepStrictEqual([r.score, r.ips, r.blocked], [10, 2, 6]);
+    await post('apiLogin', 'GIZLIKOD9');
+    await post('tApiSaveQuestion', T, X, { id: q, isNew: false, type: 'Çoktan seçmeli', text: 'c', options: ['x', 'y'], correct: 'A', points: 5 });
+    await post('tApiGrade', T, E, ayse, q1, 7, '');
+    const oku = async o => (await post('aApiKayitlar', A, o)).r;
+    assert.strictEqual((await oku({ tur: 'İkinci cihaz engellendi' })).total, 6);
+    assert.strictEqual((await oku({ tur: 'Farklı IP', uyari: true, sinav: X })).total, 1);
+    assert.deepStrictEqual((await oku({ tur: 'Cevap', sinav: X })).rows.map(x => x.detay.split(': ')[1]).reverse(), ['(boş) → A) x', 'A) x → B) y']);
+    assert.match((await oku({ tur: 'Hatalı giriş' })).rows[0].detay, /GI\*{7}/);
+    assert.ok(!JSON.stringify(await oku({ hepsi: true })).includes('GIZLIKOD9'));
+    assert.match((await oku({ tur: 'Soru', ara: q })).rows[0].detay, /Doğru cevap: B → A · Puan: 10 → 5/);
+    assert.match((await oku({ tur: 'Puanlama' })).rows[0].detay, /Ayşe Çağla Yılmaz.*\(yok\) → 7/);
+    assert.match((await post('aApiKayitlar', T, {})).error, /yönetici/);
+    book.db.prepare('UPDATE kayitlar SET t = ? WHERE tur = ?').run(Date.now() - 91 * 86400000, 'Farklı IP');
+    assert.strictEqual(kayit.purge(), 1);
+    C('tApiGrade', T, E, ayse, q1, '', '');
+  }
+
   /* Koruma kuralları ve dışarıya kapalı fonksiyonlar */
   assert.throws(() => C('tApiDeleteQuestion', T, q1), /teslim edilmiş/);
   assert.throws(() => C('tApiDeleteExam', T, E), /teslim edilmiş/);

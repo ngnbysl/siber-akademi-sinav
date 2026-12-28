@@ -100,6 +100,7 @@
   .row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
   .opt { display: grid; grid-template-columns: 28px 22px 1fr; gap: 8px; align-items: center; margin-bottom: 6px; }
   .opt b { color: var(--navy); }
+  .flag { display: inline-block; margin: 1px 4px 1px 0; padding: 2px 8px; border-radius: 999px; background: #FDECEA; color: #9B1C1C; font-size: 12px; font-weight: 600; white-space: nowrap; }
   .checks { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 14px; }
   .checks label { display: flex; gap: 6px; align-items: center; }
   .upload { display: flex; gap: 8px; }
@@ -180,6 +181,7 @@
     <button data-v="results">Sonuçlar ve İstatistikler</button>
     <button data-v="overview" id="overviewTab" class="hidden">Genel Bakış ve Notlar</button>
     <button data-v="people" id="peopleTab" class="hidden">Kişiler</button>
+    <button data-v="logs" id="logsTab" class="hidden">Kayıtlar</button>
   </div>
   <main>
     <div id="v-exams">
@@ -198,6 +200,8 @@
           <button id="dImp">Excel / CSV'den içe aktar</button>
         </div>
         <div class="card" id="dList"></div>
+        <div class="sec-h" style="margin-top:22px"><h2>Şu an sınavda olanlar</h2><span id="lvCount" class="muted"></span><span class="sp"></span><button id="lvRef">Yenile</button></div>
+        <div class="card" style="overflow-x:auto"><table id="lvList"></table></div>
       </div>
     </div>
     <div id="v-questions" class="hidden">
@@ -238,6 +242,20 @@
       <div class="card" style="overflow-x:auto"><table id="oGrades"></table></div>
       <div class="sec-h" style="margin-top:22px"><h2>En çok zorlanılan sorular</h2><span class="muted">(otomatik puanlananlar, en düşük başarı ilk 15)</span></div>
       <div class="card" style="overflow-x:auto"><table id="oQs"></table></div>
+    </div>
+    <div id="v-logs" class="hidden">
+      <div class="toolbar">
+        <select id="kTur" aria-label="Kayıt türü"></select>
+        <select id="kSinav" aria-label="Sınav"></select>
+        <input id="kAra" placeholder="Ad, kod, IP ya da ayrıntı ara">
+        <label class="switch"><input id="kUyari" type="checkbox" style="min-width:0;width:auto;flex:none"> Yalnızca uyarılar</label>
+        <span class="sp"></span>
+        <button id="kDl">CSV indir (Excel)</button>
+        <button id="kRef">Yenile</button>
+      </div>
+      <div class="muted" id="kInfo" style="margin-bottom:10px"></div>
+      <div class="card" style="overflow-x:auto"><table id="kList"></table></div>
+      <div style="text-align:center;margin-top:12px"><button id="kMore" class="hidden">Daha eski kayıtlar</button></div>
     </div>
     <div id="v-people" class="hidden">
       <div class="grid2">
@@ -577,7 +595,7 @@ $('loginForm').addEventListener('submit', async ev => {
     $('who').textContent = d.name;
     $('role').textContent = d.admin ? 'Yönetici' : 'Eğitmen';
     $('peopleTab').classList.toggle('hidden', !d.admin);
-    $('overviewTab').classList.toggle('hidden', !d.admin);
+    $('overviewTab').classList.toggle('hidden', !d.admin); $('logsTab').classList.toggle('hidden', !d.admin);
     T.exam = null; setView('exams');
     document.body.classList.remove('themed');
     $('login').classList.add('hidden'); $('app').classList.remove('hidden');
@@ -605,7 +623,7 @@ if (window.parent !== window) tellAncestors({ type: 'sga-panel-ready' });
 function setView(v) {
   T.view = v;
   document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x.dataset.v === v));
-  ['questions', 'exams', 'subs', 'results', 'people', 'overview'].forEach(k => $('v-' + k).classList.toggle('hidden', k !== v));
+  ['questions', 'exams', 'subs', 'results', 'people', 'overview', 'logs'].forEach(k => $('v-' + k).classList.toggle('hidden', k !== v));
 }
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { if (b.dataset.v === 'exams') T.exam = null; setView(b.dataset.v); loadView(); });
 
@@ -617,7 +635,8 @@ async function loadView() {
   busy(true);
   try {
     if (T.view === 'questions') { T.questions = await call('tApiQuestions', T.code, ''); renderQuestions(); }
-    if (T.view === 'exams') { await loadExams(); if (T.exam) T.qs = await call('tApiQuestions', T.code, T.exam.id); renderExams(); }
+    if (T.view === 'exams') { await loadExams(); if (T.exam) { T.qs = await call('tApiQuestions', T.code, T.exam.id); T.live = await call('tApiLive', T.code, T.exam.id); renderLive(); } renderExams(); }
+    if (T.view === 'logs') { await loadExams(); await loadLogs(); }
     if (T.view === 'subs') { await loadExams(); await loadSubs(); }
     if (T.view === 'results') { T.results = await call('tApiResults', T.code); renderResults(); }
     if (T.view === 'people') { T.people = await call('aApiPeople', T.code); renderPeople(); }
@@ -625,6 +644,58 @@ async function loadView() {
   } catch (e) { toast(e.message); }
   finally { busy(false); }
 }
+
+/* ---------- Şu an sınavda olanlar ---------- */
+function flagPills(x) {
+  const n = Array.isArray(x.ips) ? x.ips.length : x.ips, a = [];
+  if (n > 1) a.push(el('span', { cls: 'flag', text: '⚑ ' + n + ' farklı IP' }));
+  if (x.blocked) a.push(el('span', { cls: 'flag', text: '⚑ İkinci cihaz: ' + x.blocked + ' deneme' }));
+  return a;
+}
+function renderLive() {
+  const t = $('lvList'); t.innerHTML = ''; $('lvCount').textContent = T.live.length + ' öğrenci';
+  if (!T.live.length) { t.appendChild(el('tr', {}, [el('td', { cls: 'muted', text: 'Şu an bu sınavda kimse yok.' })])); return; }
+  t.appendChild(el('tr', {}, ['Ad Soyad', 'Kod', 'Başlama', 'Bitiş', 'Son kayıt', 'IP', 'Uyarı', ''].map(h => el('th', { text: h }))));
+  T.live.forEach(x => t.appendChild(el('tr', {}, [el('td', { text: x.name }), el('td', { cls: 'code', text: x.code }), el('td', { text: x.start }), el('td', { text: x.end }), el('td', { text: x.saved }),
+    el('td', { text: x.ips.join(', ') }), el('td', {}, flagPills(x)),
+    el('td', {}, [x.lock === 'kilitli' ? el('button', { cls: 'small', text: 'Cihaz kilidini aç', onclick: () => unlock(x) }) : el('span', { cls: 'muted', text: x.lock === 'acik' ? 'Kilit açık' : '' })])])));
+}
+async function unlock(x) {
+  if (!await ask('Cihaz kilidini aç', x.name + ' sınava başka bir cihazdan devam edebilecek. Kodla giren ilk cihaz sınava bağlanır, eskisi çalışmaz.\n\nBunu yalnızca öğrencinin cihazı bozulduysa ya da tarayıcısı değiştiyse yapın.', 'Kilidi aç')) return;
+  try { await call('tApiUnlock', T.code, T.exam.id, x.code); toast('Kilit açıldı. Öğrenci şimdi yeni cihazdan girebilir.'); await loadView(); } catch (e) { toast(e.message); }
+}
+$('lvRef').onclick = loadView;
+
+/* ---------- Kayıtlar (yönetici) ---------- */
+const logTime = t => new Date(t).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul' });
+const logFilter = () => ({ tur: $('kTur').value, sinav: $('kSinav').value, ara: $('kAra').value.trim(), uyari: $('kUyari').checked });
+function fillSelect(s, all, opts) { const v = s.value; s.innerHTML = ''; [['', all]].concat(opts).forEach(o => s.appendChild(el('option', { value: o[0], text: o[1] }))); if (opts.some(o => o[0] === v)) s.value = v; }
+async function loadLogs(older) {
+  const n = T.logNo = (T.logNo || 0) + 1;
+  const d = await call('aApiKayitlar', T.code, Object.assign(logFilter(), older ? { once: T.logs[T.logs.length - 1].id } : {}));
+  if (n !== T.logNo) return;
+  T.logs = older ? T.logs.concat(d.rows) : d.rows;
+  fillSelect($('kTur'), 'Tüm türler', d.turler.map(x => [x, x]));
+  fillSelect($('kSinav'), 'Tüm sınavlar', T.exams.map(e => [e.id, e.title + ' (' + e.id + ')']));
+  $('kInfo').textContent = d.total + ' kayıt. Kayıtlar ' + d.gun + ' gün sonra silinir. Aynı ağdaki öğrenciler aynı IP ile görünebilir, tek başına kopya kanıtı değildir.';
+  const t = $('kList'); t.innerHTML = '';
+  t.appendChild(el('tr', {}, ['Zaman', 'Tür', 'Kişi', 'Sınav', 'Ayrıntı', 'IP', 'Tarayıcı'].map(h => el('th', { text: h }))));
+  if (!T.logs.length) t.appendChild(el('tr', {}, [el('td', { colspan: '7', cls: 'muted', text: 'Kayıt yok.' })]));
+  T.logs.forEach(r => t.appendChild(el('tr', {}, [el('td', { style: 'white-space:nowrap', text: logTime(r.t) }), el('td', {}, [el('span', { cls: r.uyari ? 'flag' : 'tag', text: r.tur })]),
+    el('td', { text: r.ad + (r.kod ? ' (' + r.kod + ')' : '') }), el('td', { text: r.sinav }), el('td', { style: 'overflow-wrap:anywhere;min-width:220px', text: r.detay }), el('td', { text: r.ip }), el('td', { text: r.tarayici })])));
+  $('kMore').classList.toggle('hidden', d.rows.length < 200);
+}
+const tryLogs = older => loadLogs(older).catch(e => toast(e.message));
+['kTur', 'kSinav', 'kUyari'].forEach(id => $(id).onchange = () => tryLogs());
+$('kAra').oninput = () => { clearTimeout(T.logTimer); T.logTimer = setTimeout(() => tryLogs(), 300); };
+$('kRef').onclick = loadView; $('kMore').onclick = () => tryLogs(true);
+$('kDl').onclick = async () => {
+  try {
+    const d = await call('aApiKayitlar', T.code, Object.assign(logFilter(), { hepsi: true }));
+    const safe = v => /^[=+@-]/.test(v || '') ? "'" + v : v;
+    downloadCsv('kayitlar.csv', ['Zaman', 'Tür', 'Uyarı', 'Ad', 'Kod', 'Sınav', 'Ayrıntı', 'IP', 'Tarayıcı'], d.rows.map(r => [logTime(r.t), r.tur, r.uyari ? 'Evet' : '', r.ad, r.kod, r.sinav, r.detay, r.ip, r.tarayici].map(safe)));
+  } catch (e) { toast(e.message); }
+};
 
 /* ---------- Sorular ---------- */
 $('qSearch').oninput = renderQuestions;
@@ -991,15 +1062,15 @@ function renderResults() {
    ['En düşük', ps.length ? fmtPct(Math.min.apply(null, ps)) : '-'], ['En yüksek', ps.length ? fmtPct(Math.max.apply(null, ps)) : '-']]
     .forEach(t => tiles.appendChild(el('div', { cls: 'tile' }, [el('div', { cls: 'v', text: t[1] }), el('div', { cls: 'l', text: t[0] })])));
   const tb = $('rTable'); tb.innerHTML = '';
-  tb.appendChild(el('tr', {}, ['Ad Soyad', 'Kod', 'Sınav', 'Puan', 'Yüzde', 'D / Y / B', 'Süre (dk)', 'Teslim', 'Şekil', 'Durum']
+  tb.appendChild(el('tr', {}, ['Ad Soyad', 'Kod', 'Sınav', 'Puan', 'Yüzde', 'D / Y / B', 'Süre (dk)', 'Teslim', 'Şekil', 'Durum', 'Uyarı']
     .map((h, i) => el('th', { cls: [3, 4, 6].indexOf(i) >= 0 ? 'n' : '', text: h }))));
-  if (!rows.length) tb.appendChild(el('tr', {}, [el('td', { colspan: '10', cls: 'muted', text: 'Henüz sonuç yok.' })]));
+  if (!rows.length) tb.appendChild(el('tr', {}, [el('td', { colspan: '11', cls: 'muted', text: 'Henüz sonuç yok.' })]));
   rows.slice().sort((a, b) => a.name.localeCompare(b.name, 'tr')).forEach(r => tb.appendChild(el('tr', {}, [
     el('td', { text: r.name }), el('td', { text: r.code }), el('td', { text: r.exam }),
     el('td', { cls: 'n', text: r.score + ' / ' + r.total }), el('td', { cls: 'n', text: fmtPct(pct(r.score, r.total)) }),
     el('td', { text: r.right + ' / ' + r.wrong + ' / ' + r.blank }), el('td', { cls: 'n', text: String(r.minutes).replace('.', ',') }),
     el('td', { text: r.at }), el('td', { text: r.how }),
-    el('td', { cls: r.pending ? 'pend' : 'ok', text: r.pending ? r.pending + ' dosya puan bekliyor' : 'Kesin' })])));
+    el('td', { cls: r.pending ? 'pend' : 'ok', text: r.pending ? r.pending + ' dosya puan bekliyor' : 'Kesin' }), el('td', {}, flagPills(r))])));
   const st = $('sTable'); st.innerHTML = '';
   st.appendChild(el('tr', {}, ['Soru', 'Metin', 'Cevaplayan', 'Doğru', 'Başarı'].map((h, i) => el('th', { cls: i === 2 || i === 3 ? 'n' : '', text: h }))));
   if (!R.questions.length) st.appendChild(el('tr', {}, [el('td', { colspan: '5', cls: 'muted', text: 'Henüz cevap yok.' })]));
@@ -1014,9 +1085,9 @@ function renderResults() {
 $('csv').onclick = () => {
   const rows = currentResults();
   const q = v => '"' + String(v).replace(/"/g, '""') + '"';
-  const lines = [['Ad Soyad', 'Kod', 'Sınav', 'Puan', 'Toplam', 'Yüzde', 'Doğru', 'Yanlış', 'Boş', 'Süre (dk)', 'Teslim', 'Şekil', 'Puan bekleyen dosya'].map(q).join(';')]
+  const lines = [['Ad Soyad', 'Kod', 'Sınav', 'Puan', 'Toplam', 'Yüzde', 'Doğru', 'Yanlış', 'Boş', 'Süre (dk)', 'Teslim', 'Şekil', 'Puan bekleyen dosya', 'Farklı IP sayısı', 'Engellenen ikinci cihaz'].map(q).join(';')]
     .concat(rows.map(r => [r.name, r.code, r.exam, r.score, r.total, String(pct(r.score, r.total)).replace('.', ','), r.right, r.wrong, r.blank,
-      String(r.minutes).replace('.', ','), r.at, r.how, r.pending].map(q).join(';')));
+      String(r.minutes).replace('.', ','), r.at, r.how, r.pending, r.ips, r.blocked].map(q).join(';')));
   const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
   const a = el('a', { href: URL.createObjectURL(blob), download: ($('rExam').value || 'tum') + '-sonuclar.csv' });
   document.body.appendChild(a); a.click(); a.remove();
