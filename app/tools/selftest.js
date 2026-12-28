@@ -137,6 +137,32 @@ const A = 'YONETICI';
   if (process.env.ZIP_CIKTI) fs.writeFileSync(process.env.ZIP_CIKTI, zip);
   assert.ok(zip.includes('SINAV-01/S02/' + up.r.name) && zip.includes('teslim-listesi.csv'));
 
+  /* Çoklu seçim ve rastgele şık sırası */
+  {
+    const X = C('tApiSaveExam', T, { title: 'Çoklu', minutes: 30, active: true, shuffleO: false }, true).id;
+    const o = ['TCP', 'ARP', 'UDP', 'IP', 'ICMP'], yeni = d => C('tApiSaveQuestion', T, X, Object.assign({ isNew: true, text: 's', options: o, points: 10 }, d)).id;
+    const m = yeni({ type: 'Çoklu seçim', correct: 'C,A' }), tek = yeni({ type: 'Çoktan seçmeli', correct: 'B' });
+    assert.strictEqual(C('tApiQuestions', T, X)[0].correct, 'A,C');
+    assert.throws(() => yeni({ type: 'Çoklu seçim', correct: '' }), /Doğru cevap boş/);
+    assert.throws(() => yeni({ type: 'Çoklu seçim', correct: 'A,C', options: ['x', 'y'] }), /dolu şık/);
+    assert.throws(() => yeni({ type: 'Çoktan seçmeli', correct: 'A,C' }), /Çoklu seçim/);
+    const kod = C('aApiAddStudents', A, Array.from({ length: 40 }, (_, i) => ({ name: 'Aday ' + i }))).added.map(s => s.code);
+    const sira = kod.map(k => { const s = C('apiStart', k, X); assert.ok(!JSON.stringify(s).includes('"correct"')); return s.questions.map(q => q.options.map(v => v.k).join('')); });
+    [0, 1].forEach(i => assert.ok(new Set(sira.map(s => s[i])).size > 10, 'şık sırası adaydan adaya değişmeli'));
+    sira.forEach(s => s.forEach(v => assert.strictEqual(v.split('').sort().join(''), 'ABCDE')));
+    assert.deepStrictEqual(C('apiStart', kod[0], X).questions.map(q => q.options.map(v => v.k).join('')), sira[0], 'yenileyince sıra değişmemeli');
+    [['A,C', 10], ['C,A', 10], ['A', 0], ['A,B,C', 0], ['A,B', 0], ['', 0]].forEach(([v, p], i) => {
+      C('apiSubmit', kod[i], X, { [m]: v }, false);
+      const r = C('tApiResults', T).results.find(r => r.code === kod[i] && r.exam === X);
+      assert.deepStrictEqual([r.score, r.blank], [p, v ? 1 : 2], v);
+    });
+    C('apiSubmit', kod[6], X, { [m]: 'A,C', [tek]: 'B' }, false);
+    assert.strictEqual(C('tApiResults', T).results.find(r => r.code === kod[6]).score, 20);
+    const im = C('tApiImportQuestions', T, X, [{ type: 'Çoklu', text: 'i', options: o, correct: 'a ve c' }, { type: 'Çoklu seçim', text: 'i', options: o, correct: 'AE' }, { type: 'ÇS', text: 'i', options: o, correct: 'A,C' }, { type: 'ÇS', text: 'i', options: o, correct: 'UDP' }]);
+    assert.deepStrictEqual([im.added.length, im.skipped.length], [3, 1]);
+    assert.deepStrictEqual(C('tApiQuestions', T, X).slice(2).map(q => q.correct), ['A,C', 'A,E', 'C']);
+  }
+
   /* Koruma kuralları ve dışarıya kapalı fonksiyonlar */
   assert.throws(() => C('tApiDeleteQuestion', T, q1), /teslim edilmiş/);
   assert.throws(() => C('tApiDeleteExam', T, E), /teslim edilmiş/);

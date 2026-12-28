@@ -69,6 +69,7 @@
   .opt:hover { border-color: #9CC3EA; }
   .opt.sel { border-color: var(--navy); background: #EEF3FB; }
   .opt input { margin-top: 4px; }
+  .hint.multi { margin: 0 0 10px; }
   .opt .lt { font-weight: 700; color: var(--navy); min-width: 1.2em; }
   textarea { font: inherit; width: 100%; min-height: 90px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; resize: vertical; }
   .hint { font-size: 13px; color: var(--muted); margin-top: 6px; }
@@ -426,18 +427,24 @@ function renderQ() {
 
   const cur = S.answers[q.key];
   if (q.type === 'Dosya yükleme') card.appendChild(fileBox(q));
-  else if (q.type === 'Çoktan seçmeli' || q.type === 'Doğru/Yanlış') {
+  else if (['Çoktan seçmeli', 'Çoklu seçim', 'Doğru/Yanlış'].indexOf(q.type) >= 0) {
+    const multi = q.type === 'Çoklu seçim', picked = String(cur || '').split(',').filter(Boolean);
+    if (multi) card.appendChild(el('p', { cls: 'hint multi', text: 'Birden fazla doğru cevap olabilir. Doğru bulduğunuz bütün şıkları işaretleyin. Eksik ya da fazla işaretlenen soru puan almaz.' }));
     const opts = q.type === 'Doğru/Yanlış' ? [{ k: 'D', t: 'Doğru' }, { k: 'Y', t: 'Yanlış' }] : q.options;
     const labels = 'ABCDE';
     opts.forEach((o, i) => {
       const id = 'o_' + i;
-      const input = el('input', { type: 'radio', name: 'opt', id: id, value: o.k });
-      if (cur === o.k) input.checked = true;
-      input.addEventListener('change', () => { setAnswer(q.key, o.k); renderQ(); });
+      const input = el('input', { type: multi ? 'checkbox' : 'radio', name: 'opt', id: id, value: o.k });
+      const on = picked.indexOf(o.k) >= 0;
+      if (on) input.checked = true;
+      input.addEventListener('change', () => {
+        setAnswer(q.key, multi ? (on ? picked.filter(k => k !== o.k) : picked.concat(o.k)).sort().join(',') : o.k);
+        renderQ(); $(id).focus();
+      });
       const kids = [input];
-      if (q.type === 'Çoktan seçmeli') kids.push(el('span', { cls: 'lt', text: labels[i] + ')' }));
+      if (q.type !== 'Doğru/Yanlış') kids.push(el('span', { cls: 'lt', text: labels[i] + ')' }));
       kids.push(el('span', { text: o.t }));
-      card.appendChild(el('label', { cls: 'opt' + (cur === o.k ? ' sel' : ''), for: id }, kids));
+      card.appendChild(el('label', { cls: 'opt' + (on ? ' sel' : ''), for: id }, kids));
     });
     if (cur) card.appendChild(el('button', { cls: 'ghost hint', text: 'Seçimi temizle', onclick: () => { setAnswer(q.key, ''); renderQ(); } }));
   } else {

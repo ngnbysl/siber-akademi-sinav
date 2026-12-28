@@ -21,7 +21,7 @@ const Q_HEADER = 'Soru ID';
 const ATTACH_FOLDER = 'Sınav Ekleri';
 const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
 
-const TYPE = { MC: 'Çoktan seçmeli', TF: 'Doğru/Yanlış', SHORT: 'Kısa cevap', FILE: 'Dosya yükleme' };
+const TYPE = { MC: 'Çoktan seçmeli', MULTI: 'Çoklu seçim', TF: 'Doğru/Yanlış', SHORT: 'Kısa cevap', FILE: 'Dosya yükleme' };
 const LETTERS = ['A', 'B', 'C', 'D', 'E'];
 const GRACE_MS = 60 * 1000;      // Ağ gecikmesi için süre bitiminden sonra tanınan pay
 const MAX_ANSWER_LEN = 500;
@@ -87,7 +87,7 @@ function apiStart(code, examId, accepted) {
       if (exam.count && exam.count < picked.length) picked = picked.slice(0, exam.count);
       const plan = picked.map(q => ({
         id: q.id, n: q.no,
-        o: q.type === TYPE.MC ? (exam.shuffleO ? shuffle_(q.letters) : q.letters) : []
+        o: hasOptions_(q.type) ? shuffle_(q.letters) : []   // şık sırası her öğrenci için rastgele; oturumda saklanır
       }));
       let deadline = new Date(now.getTime() + exam.minutes * 60000);
       if (exam.close && exam.close < deadline) deadline = exam.close;
@@ -103,7 +103,7 @@ function apiStart(code, examId, accepted) {
       return {
         key: q.id, no: i + 1, type: q.type, text: q.text, instructions: q.instructions, attachment: safeUrl_(q.attachment),
         types: q.type === TYPE.FILE ? q.fileTypes : [], file: q.type === TYPE.FILE && files[q.id] ? publicFile_(files[q.id]) : null,
-        options: q.type === TYPE.MC ? p.o.filter(l => q.options[l]).map(l => ({ k: l, t: q.options[l] })) : []
+        options: hasOptions_(q.type) ? p.o.filter(l => q.options[l]).map(l => ({ k: l, t: q.options[l] })) : []
       };
     });
     return {
@@ -246,6 +246,15 @@ function letterOf_(v) {
   return m ? m[0] : '';
 }
 
+function hasOptions_(type) { return type === TYPE.MC || type === TYPE.MULTI; }
+
+/** "C, A" / "AC" / "A ve C" -> ['A', 'C']. Harf listesi değilse boş dizi. */
+function lettersOf_(v) {
+  const s = String(v == null ? '' : v).replace(/\sve\s/gi, ',').trim().toUpperCase();
+  if (!/^[A-E](?:[\s,;.\/|+&)-]*[A-E])*[\s,;.)]*$/.test(s)) return [];
+  return LETTERS.filter(l => s.indexOf(l) >= 0);
+}
+
 function tfOf_(v) {
   const n = normalize_(v);
   if (!n) return '';
@@ -289,7 +298,10 @@ function grade_(q, answer) {
   if (empty) return { status: 'bos', points: 0 };
   let ok = false;
   if (q.type === TYPE.MC) ok = letterOf_(answer) !== '' && letterOf_(answer) === letterOf_(q.correct);
-  else if (q.type === TYPE.TF) ok = tfOf_(answer) !== '' && tfOf_(answer) === tfOf_(q.correct);
+  else if (q.type === TYPE.MULTI) {   // tam eşleşme: eksik ya da fazla işaret puan almaz
+    const given = lettersOf_(answer).join();
+    ok = given !== '' && given === lettersOf_(q.correct).join();
+  } else if (q.type === TYPE.TF) ok = tfOf_(answer) !== '' && tfOf_(answer) === tfOf_(q.correct);
   else {
     ok = acceptedAnswers_(q).some(c => sameShort_(answer, c));
   }
@@ -309,14 +321,18 @@ function validateQuestionRows_(tabName, rows) {
     if (!id) problems.push(line + 'Soru ID boş.');
     else if (seen[id]) problems.push(line + id + ' kimliği satır ' + seen[id] + ' ile aynı.');
     else seen[id] = i + 2;
-    if ([TYPE.MC, TYPE.TF, TYPE.SHORT, TYPE.FILE].indexOf(type) < 0) problems.push(line + 'Tip geçersiz: "' + type + '".');
+    if ([TYPE.MC, TYPE.MULTI, TYPE.TF, TYPE.SHORT, TYPE.FILE].indexOf(type) < 0) problems.push(line + 'Tip geçersiz: "' + type + '".');
     if (!text) problems.push(line + 'Soru metni boş.');
     const correct = String(r[9] == null ? '' : r[9]).trim();
     if (!correct && type !== TYPE.FILE) problems.push(line + 'Doğru cevap boş.');
-    if (type === TYPE.MC) {
+    if (hasOptions_(type)) {
       const filled = LETTERS.filter((l, k) => String(r[4 + k] || '').trim());
-      if (filled.length < 2) problems.push(line + 'Çoktan seçmeli soruda en az 2 şık olmalı.');
-      if (correct && filled.indexOf(letterOf_(correct)) < 0) problems.push(line + 'Doğru cevap "' + correct + '" dolu bir şıkkın harfi değil.');
+      if (filled.length < 2) problems.push(line + type + ' sorusunda en az 2 şık olmalı.');
+      const right = lettersOf_(correct);
+      if (type === TYPE.MULTI) {
+        if (correct && (!right.length || right.some(l => filled.indexOf(l) < 0))) problems.push(line + 'Doğru cevap "' + correct + '" dolu şıkların harflerinden oluşmalı (örnek: A,C).');
+      } else if (right.length > 1) problems.push(line + 'Birden fazla doğru şık için tipi "' + TYPE.MULTI + '" yapın.');
+      else if (correct && filled.indexOf(letterOf_(correct)) < 0) problems.push(line + 'Doğru cevap "' + correct + '" dolu bir şıkkın harfi değil.');
     }
     if (type === TYPE.TF && correct && !tfOf_(correct)) problems.push(line + 'Doğru/Yanlış sorusunda doğru cevap D ya da Y olmalı.');
     if (r[3] && !safeUrl_(r[3])) problems.push(line + 'Ek dosya linki http(s) ile başlamalı.');
@@ -419,6 +435,10 @@ function displayAnswer_(q, a) {
   if (q.type === TYPE.MC) {
     const l = letterOf_(a);
     return l ? l + ') ' + (q.options[l] || '') : String(a);
+  }
+  if (q.type === TYPE.MULTI) {
+    const ls = lettersOf_(a);
+    return ls.length ? ls.map(l => l + ') ' + (q.options[l] || '')).join(' | ') : String(a);
   }
   if (q.type === TYPE.TF) return tfOf_(a) === 'D' ? 'Doğru' : tfOf_(a) === 'Y' ? 'Yanlış' : String(a);
   return String(a);
@@ -844,7 +864,9 @@ function tApiSaveQuestion(code, examId, q) {
       throw new Error('Bu soruya dosya teslim edilmiş; tipi değiştirilemez.');
     if (!id) id = nextQuestionId_(values.slice(1).map(r => String(r[0]).trim()));
     const owners = at > 0 ? String(values[at - 1][16] || '') : t.code;
-    const row = questionRow_(q, id, String(q.type || ''), String(q.correct == null ? '' : q.correct).trim(), q.active !== false, owners);
+    let correct = String(q.correct == null ? '' : q.correct).trim();
+    if (q.type === TYPE.MULTI && lettersOf_(correct).length) correct = lettersOf_(correct).join(',');
+    const row = questionRow_(q, id, String(q.type || ''), correct, q.active !== false, owners);
     const problems = validateQuestionRows_(TAB.QUESTIONS, [row]).map(p => p.replace(/^.*?satır \d+: /, ''));
     if (problems.length) throw new Error(problems.join(' '));
     const isNew = at < 0;
@@ -881,6 +903,7 @@ function tApiImportQuestions(code, examId, rows) {
         const k = (q.options || []).findIndex(o => o && normalize_(o) === normalize_(correct));
         if (k >= 0) correct = LETTERS[k];
       }
+      if (type === TYPE.MULTI && lettersOf_(correct).length) correct = lettersOf_(correct).join(',');
       if (type === TYPE.TF && tfOf_(correct)) correct = tfOf_(correct);
       const row = questionRow_(q, id, type, correct, parseBool_(q.active, true), t.code);
       const problems = validateQuestionRows_(TAB.QUESTIONS, [row]).map(p => p.replace(/^.*?satır \d+: /, ''));
@@ -898,6 +921,7 @@ function tApiImportQuestions(code, examId, rows) {
 function normType_(t) {
   const n = normalize_(t).replace(/[^a-z]/g, '');
   if (!n) return '';
+  if (/^(coklu|cok(dogru|secim)|cds|birdenfazla|multi(select|answer))/.test(n)) return TYPE.MULTI;
   if (/^(cs|coktan|mc|multiple|test)/.test(n)) return TYPE.MC;
   if (/^(dy|dogru|tf|true)/.test(n)) return TYPE.TF;
   if (/^(kisa|kc|short|acik)/.test(n)) return TYPE.SHORT;
