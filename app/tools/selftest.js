@@ -180,40 +180,45 @@ const A = 'YONETICI';
     assert.strictEqual(C('tApiResults', T).results.find(r => r.code === k).score, 25 + qs[2].points);
   }
 
-  /* Tek cihaz, farklı IP ve kayıtlar */
+  /* Tek oturum, farklı cihaz ve IP işareti, kayıtlar */
   {
     const { kayit } = require('../server');
-    const X = C('tApiSaveExam', T, { title: 'Cihaz', minutes: 30, active: true }, true).id;
-    const q = C('tApiSaveQuestion', T, X, { isNew: true, type: 'Çoktan seçmeli', text: 'c', options: ['x', 'y'], correct: 'B', points: 10 }).id;
-    const f = C('tApiSaveQuestion', T, X, { isNew: true, type: 'Dosya yükleme', text: 'd', fileTypes: 'pdf', points: 10 }).id;
-    const k = C('aApiAddStudents', A, [{ name: 'Tek Cihaz' }]).added[0].code;
+    const X = C('tApiSaveExam', T, { title: 'Oturum', minutes: 30, active: true }, true).id;
+    const yeni = d => C('tApiSaveQuestion', T, X, Object.assign({ isNew: true, type: 'Çoktan seçmeli', text: 'c', options: ['x', 'y'], correct: 'B', points: 10 }, d)).id;
+    const q = yeni({}), q2 = yeni({}), f = yeni({ type: 'Dosya yükleme', fileTypes: 'pdf' });
+    const k = C('aApiAddStudents', A, [{ name: 'Tek Oturum' }]).added[0].code;
     const is = (cihaz, ip) => async (fn, ...a) => (await fetch(URL_ + '/api/' + fn, { method: 'POST', headers: { 'X-Cihaz': cihaz, 'X-Forwarded-For': ip }, body: JSON.stringify(a) })).json();
     const pc = is('cihaz-1', '10.0.0.5'), pcYeniIp = is('cihaz-1', '88.1.2.3'), tel = is('cihaz-2', '10.0.0.5');
-    const gizli = (d, re) => { assert.strictEqual(d.ok, false); assert.match(d.error, re); };
-    assert.ok((await pc('apiLogin', k)).ok && (await tel('apiLogin', k)).ok, 'sınav başlamadan giriş serbest');
-    assert.ok((await pc('apiStart', k, X, true)).ok);
-    for (const d of [await tel('apiLogin', k), await tel('apiStart', k, X, true), await tel('apiSave', k, X, { [q]: 'A' }), await tel('apiSubmit', k, X, {}, false), await post('apiLogin', k)]) gizli(d, /erişime izin/);
-    gizli(await (await fetch(URL_ + '/yukle', { method: 'POST', headers: { 'X-Giris-Kodu': k, 'X-Sinav': X, 'X-Soru': f, 'X-Dosya-Adi': 'a.pdf', 'X-Cihaz': 'cihaz-2' }, body: 'x' })).json(), /erişime izin/);
-    assert.ok((await pc('apiSave', k, X, { [q]: 'A' })).ok);
-    assert.ok((await pcYeniIp('apiSave', k, X, { [q]: 'B' })).ok, 'farklı IP engellenmez');
+    const tamam = async p => { const d = await p; assert.ok(d.ok, d.error); return d.r; }, ret = async p => { const d = await p; assert.strictEqual(d.ok, false); assert.match(d.error, /açık bir oturum/); };
     const canli = () => C('tApiLive', T, X)[0];
-    assert.deepStrictEqual([canli().ips, canli().blocked, canli().lock], [['10.0.0.5', '88.1.2.3'], 5, 'kilitli']);
-    assert.ok(!JSON.stringify(canli()).includes('cihaz-1'));
-    assert.throws(() => C('tApiUnlock', 'EGITMEN2', X, k), /yetkiniz/);
-    assert.ok((await post('tApiUnlock', T, X, k)).ok);
-    assert.ok((await pc('apiSave', k, X, { [q]: 'B' })).ok, 'yeni cihaz girene kadar eskisi çalışır');
-    assert.ok((await tel('apiLogin', k)).ok && (await tel('apiStart', k, X)).ok);
-    gizli(await pc('apiSave', k, X, { [q]: 'A' }), /erişime izin/);
-    assert.ok((await tel('apiSubmit', k, X, { [q]: 'B' }, false)).ok);
+    await tamam(pc('apiLogin', k)); await ret(tel('apiLogin', k));   // sınavdan önce de tek oturum
+    await tamam(pc('apiStart', k, X, true));
+    await ret(tel('apiLogin', k)); await ret(tel('apiLogin', k)); await ret(tel('apiStart', k, X, true)); await ret(tel('apiSave', k, X, { [q]: 'A' })); await ret(tel('apiSubmit', k, X, {}, false)); await ret(post('apiLogin', k));
+    await ret((await fetch(URL_ + '/yukle', { method: 'POST', headers: { 'X-Giris-Kodu': k, 'X-Sinav': X, 'X-Soru': f, 'X-Dosya-Adi': 'a.pdf', 'X-Cihaz': 'cihaz-2' }, body: 'x' })).json());
+    await tamam(pc('apiSave', k, X, { [q]: 'A' }, true));
+    await tamam(pcYeniIp('apiSave', k, X, { [q]: 'B' }, true));   // farklı IP engellenmez
+    assert.deepStrictEqual([canli().ips, canli().devices, canli().online], [['10.0.0.5', '88.1.2.3'], 1, true]);
+    assert.ok(canli().blocked > 0 && !JSON.stringify(canli()).includes('cihaz-1'));
+    await post('apiLogout', k, 'cihaz-2'); await ret(tel('apiPing', k));   // başka cihaz oturumu kapatamaz
+    await post('apiLogout', k, 'cihaz-1');
+    assert.strictEqual(canli().online, false);
+    await tamam(tel('apiLogin', k));   // çıkıştan sonra başka cihaz girer
+    assert.deepStrictEqual((await tamam(tel('apiStart', k, X))).saved, { [q]: 'B' });
+    await ret(pc('apiPing', k)); await ret(pc('apiSave', k, X, { [q]: 'A' }, true));
+    rt.ctx.OPEN[k].t -= 151000; await tamam(pc('apiPing', k)); await ret(tel('apiPing', k));   // sessiz kalan cihazın oturumu düşer
+    assert.throws(() => C('tApiCloseSession', 'EGITMEN2', X, k), /yetkiniz/);
+    await tamam(post('tApiCloseSession', T, X, k)); await tamam(tel('apiSave', k, X, { [q2]: 'B' }, true));
+    await tamam(tel('apiSubmit', k, X, {}, true, true));   // iki cihazın cevapları birleşir
     const r = C('tApiResults', T).results.find(r => r.code === k);
-    assert.deepStrictEqual([r.score, r.ips, r.blocked], [10, 2, 6]);
+    assert.deepStrictEqual([r.score, r.ips, r.devices], [20, 2, 2]);
     await post('apiLogin', 'GIZLIKOD9');
     await post('tApiSaveQuestion', T, X, { id: q, isNew: false, type: 'Çoktan seçmeli', text: 'c', options: ['x', 'y'], correct: 'A', points: 5 });
     await post('tApiGrade', T, E, ayse, q1, 7, '');
     const oku = async o => (await post('aApiKayitlar', A, o)).r;
-    assert.strictEqual((await oku({ tur: 'İkinci cihaz engellendi' })).total, 6);
+    assert.ok((await oku({ tur: 'İkinci giriş engellendi', uyari: true })).total >= 5);
+    assert.strictEqual((await oku({ tur: 'Farklı cihaz' })).total, 1);
     assert.strictEqual((await oku({ tur: 'Farklı IP', uyari: true, sinav: X })).total, 1);
-    assert.deepStrictEqual((await oku({ tur: 'Cevap', sinav: X })).rows.map(x => x.detay.split(': ')[1]).reverse(), ['(boş) → A) x', 'A) x → B) y']);
+    assert.deepStrictEqual((await oku({ tur: 'Cevap', sinav: X })).rows.map(x => x.detay.split(': ')[1]).reverse(), ['(boş) → A) x', 'A) x → B) y', '(boş) → B) y']);
     assert.match((await oku({ tur: 'Hatalı giriş' })).rows[0].detay, /GI\*{7}/);
     assert.ok(!JSON.stringify(await oku({ hepsi: true })).includes('GIZLIKOD9'));
     assert.match((await oku({ tur: 'Soru', ara: q })).rows[0].detay, /Doğru cevap: B → A · Puan: 10 → 5/);

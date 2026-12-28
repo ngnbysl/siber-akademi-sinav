@@ -15,8 +15,8 @@ Kendi sunucunuzda çalışan çevrim içi sınav sistemi. Öğrenciler, eğitmen
 - Başlamadan önce **sınav kurallarını** okuyup kabul eder. Süre bundan sonra işler.
 - Sorular eğitmenin verdiği sırayla gelir. Her soruda metni, **talimatları** ve varsa ek dosyayı görür. Sorular arasında ileri-geri gezinebilir.
 - **Dosya isteyen sorularda dosyasını o sorunun sayfasından yükler** (en fazla 20 MB). "Teslim alındı" yazısını görür, süre bitene kadar dosyasını değiştirebilir, son dosya geçerlidir.
-- Yazdığı cevaplar kendiliğinden kaydedilir. Bağlantısı koparsa aynı tarayıcıdan aynı kodla girip kalan süreyle devam eder.
-- **Tek cihaz:** Sınav başladıktan sonra kod yalnızca o cihaz ve tarayıcıda çalışır, ikinci erişim engellenir.
+- Yazdığı cevaplar kendiliğinden kaydedilir. Bağlantısı koparsa aynı kodla girip kalan süreyle devam eder.
+- **Tek oturum:** Öğrenci kodu aynı anda tek cihazda açık olabilir, ikinci giriş engellenir. Çıkış yapınca ya da sayfayı kapatınca başka cihazdan girip devam edebilir. Cihaz aniden kapanırsa oturum yaklaşık 3 dakika sonra kendiliğinden boşalır.
 - Süre bitince sınav kendiliğinden teslim edilir. Süre bitmeden başlamış yüklemenin tamamlanması için 5 dakika pay vardır.
 
 ### Eğitmen (kendi oluşturduğu ve yetki verilen sınavlarda)
@@ -29,8 +29,8 @@ Kendi sunucunuzda çalışan çevrim içi sınav sistemi. Öğrenciler, eğitmen
 - **Teslimler ve puanlama:** kimin hangi soruya dosya yüklediğini görür, dosyaları tek tek ya da ZIP olarak indirir, puan ve not girer. Birebir aynı dosyayı teslim edenler işaretlenir.
 - **Sonuçlar:** diğer sorular otomatik puanlanır. Dosya soruları puanlanana kadar sonuç "puan bekliyor" görünür.
 
-- **Şu an sınavda olanlar:** sınavın sayfasında kimlerin sınavda olduğu, IP adresleri ve uyarılar görünür. Öğrencinin cihazı bozulursa **Cihaz kilidini aç** ile başka cihazdan devam etmesine izin verilir.
-- Sınav sürerken IP adresi değişen ve ikinci cihazdan girilmeye çalışılan öğrenciler burada ve Sonuçlar'da ⚑ ile işaretlenir.
+- **Şu an sınavda olanlar:** sınavın sayfasında kimlerin sınavda olduğu, IP adresleri ve uyarılar görünür. Öğrencinin cihazı bozulursa **Oturumu kapat** ile beklemeden başka cihazdan girmesi sağlanır.
+- Sınav sürerken IP adresi ya da cihazı değişen ve oturumu açıkken ikinci kez girilmeye çalışılan öğrenciler burada ve Sonuçlar'da ⚑ ile işaretlenir.
 
 ### Yönetici (ek olarak)
 - **Kayıtlar:** girişler, hatalı denemeler, sınav başlama ve teslimleri, cevap değişiklikleri, dosya teslimleri, puan, soru, sınav ve kişi değişiklikleri. Filtrelenir, CSV olarak iner.

@@ -179,8 +179,8 @@
     <h1 id="rTitle"></h1>
     <ul class="facts" id="rFacts"></ul>
     <div class="rules" id="rText"></div>
-    <p class="muted">Süre, Başla düğmesine bastığınız anda işlemeye başlar ve durdurulamaz. Sayfa kapanırsa aynı tarayıcıdan aynı kodla girip kaldığınız yerden devam edebilirsiniz.</p>
-    <p class="muted"><b>Tek cihaz:</b> Sınavı yalnızca başlattığınız cihaz ve tarayıcıdan sürdürebilirsiniz, ikinci erişim engellenir. Gizli pencere kullanmayın.</p>
+    <p class="muted">Süre, Başla düğmesine bastığınız anda işlemeye başlar ve durdurulamaz. Sayfa kapanırsa aynı kodla girip kaldığınız yerden devam edebilirsiniz.</p>
+    <p class="muted"><b>Tek oturum:</b> Kodunuz aynı anda yalnızca bir cihazda açık olabilir, ikinci giriş engellenir. Cihaz değiştirmeniz gerekirse önce bu sayfayı kapatın, sonra yeni cihazdan girip kaldığınız yerden devam edin. Cihaz ve IP değişiklikleri kaydedilir ve eğitmeninize bildirilir.</p>
     <p class="muted"><b>Kayıt bilgilendirmesi:</b> Sınav güvenliği için IP adresiniz, tarayıcı türünüz, giriş zamanlarınız ve cevap değişiklikleriniz kaydedilir. Kayıtları yalnızca yönetici ve sınavın yetkili eğitmenleri görür, <span id="logDays">90</span> gün sonra silinir.</p>
     <label class="agree"><input type="checkbox" id="rOk"> <span>Kuralları okudum ve kabul ediyorum.</span></label>
     <div class="two"><button id="rBack">Vazgeç</button><button id="rStart" class="primary" disabled>Sınava başla</button></div>
@@ -234,7 +234,7 @@ function call(fn) {
   const args = Array.prototype.slice.call(arguments, 1);
   return callApi(fn, args, 0);
 }
-/* Sınav, başladığı tarayıcıya bağlanır. Kimlik bu tarayıcıda saklanır. */
+/* Farklı cihazdan erişimi işaretlemek için bu tarayıcıya verilen rastgele kimlik. */
 let deviceId = '';
 function device() {
   if (deviceId) return deviceId;
@@ -339,7 +339,29 @@ window.addEventListener('message', ev => {
   }
 });
 
-$('logout').onclick = () => { S.code = ''; $('code').value = ''; hideCode(); show('login'); };
+/* Tek oturum: açık sayfa kodu tutar, çıkışta ya da sayfa kapanınca bırakır. */
+function leave() {
+  if (!S.code) return;
+  const body = JSON.stringify([S.code, device()]);
+  try { if (navigator.sendBeacon && navigator.sendBeacon('/api/apiLogout', body)) return; } catch (e) {}
+  fetch('/api/apiLogout', { method: 'POST', body: body, keepalive: true }).catch(() => {});
+}
+const isOpenErr = e => /açık bir oturum var/.test(e.message);
+async function ping() {
+  if (!S.code || S.pinging) return;
+  S.pinging = true;
+  try { await call('apiPing', S.code); if (S.conflict) { S.conflict = false; $('examErr').textContent = ''; } }
+  catch (e) {
+    if (isOpenErr(e)) {
+      if (S.exam) { S.conflict = true; $('examErr').textContent = e.message; }
+      else { S.code = ''; $('code').value = ''; hideCode(); show('login'); $('loginErr').textContent = e.message; }
+    }
+  } finally { S.pinging = false; }
+}
+setInterval(ping, 30000);
+window.addEventListener('pagehide', leave);
+window.addEventListener('pageshow', e => { if (e.persisted) ping(); });
+$('logout').onclick = () => { leave(); S.code = ''; $('code').value = ''; hideCode(); show('login'); };
 function hideCode() { $('code').type = 'password'; $('eye').textContent = 'Göster'; $('eye').setAttribute('aria-label', 'Kodu göster'); }
 $('eye').onclick = () => {
   const open = $('code').type === 'password';
@@ -400,7 +422,7 @@ async function beginExam(x, accepted) {
     const d = await call('apiStart', S.code, x.id, accepted);
     S.exam = d; S.idx = 0; S.answers = Object.assign({}, d.saved || {}); S.flags = {}; S.files = {}; S.up = {};
     d.questions.forEach(q => { if (q.file) S.files[q.key] = q.file; });
-    S.offset = d.serverNow - Date.now(); S.dirty = false; S.submitting = false; S.locked = false;
+    S.offset = d.serverNow - Date.now(); S.dirty = false; S.submitting = false; S.changed = {}; S.sending = {};
     $('examTitle').textContent = d.title; $('saveState').textContent = ''; $('examErr').textContent = '';
     show('exam'); renderNav(); renderQ(); startTimer();
   } catch (e) { $(accepted ? 'rErr' : 'listErr').textContent = e.message; }
@@ -422,7 +444,7 @@ function renderNav() {
 }
 
 function setAnswer(k, v) {
-  S.answers[k] = v; S.dirty = true;
+  S.answers[k] = v; S.changed[k] = v; S.dirty = true;
   $('saveState').textContent = 'Kaydedilecek…';
   clearTimeout(S.saveTimer); S.saveTimer = setTimeout(saveNow, 4000);
   renderNav();
@@ -550,19 +572,20 @@ $('finishBtn').onclick = () => finishExam();
 /* ---------- Kayıt, süre, teslim ---------- */
 async function saveNow() {
   if (!S.dirty || S.saving || S.submitting || !S.exam) return;
-  S.saving = true; S.dirty = false;
+  S.saving = true; S.dirty = false; S.sending = S.changed; S.changed = {};
   $('saveState').textContent = 'Kaydediliyor…';
   try {
-    await call('apiSave', S.code, S.exam.examId, S.answers);
+    await call('apiSave', S.code, S.exam.examId, S.sending, true);
+    S.sending = {};
     const t = new Date();
     $('saveState').textContent = 'Kaydedildi ' + String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0');
   } catch (e) {
-    S.dirty = true;
+    S.changed = Object.assign({}, S.sending, S.changed); S.sending = {}; S.dirty = true;
     $('saveState').textContent = 'Kaydedilemedi, tekrar denenecek';
-    if (/başka bir cihazda/.test(e.message)) { S.locked = true; $('saveState').textContent = 'Kaydedilmiyor'; $('examErr').textContent = e.message; }
+    if (isOpenErr(e)) { S.conflict = true; $('examErr').textContent = e.message; }
   } finally {
     S.saving = false;
-    if (S.dirty && !S.locked) { clearTimeout(S.saveTimer); S.saveTimer = setTimeout(saveNow, 8000); }
+    if (S.dirty) { clearTimeout(S.saveTimer); S.saveTimer = setTimeout(saveNow, S.conflict ? 30000 : 8000); }
   }
 }
 
@@ -606,7 +629,7 @@ async function submit(auto, attempt) {
   S.submitting = true; clearTimeout(S.saveTimer); clearInterval(S.tick);
   busy(true);
   try {
-    await call('apiSubmit', S.code, S.exam.examId, S.answers, !!auto);
+    await call('apiSubmit', S.code, S.exam.examId, Object.assign({}, S.sending, S.changed), !!auto, true);
     busy(false);
     $('doneMsg').textContent = (auto ? 'Süre doldu ve cevaplarınız otomatik olarak teslim edildi. ' : '') + 'Sonuçları eğitmeniniz açıklayacak.';
     S.exam = null; show('done');

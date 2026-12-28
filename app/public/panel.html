@@ -649,7 +649,8 @@ async function loadView() {
 function flagPills(x) {
   const n = Array.isArray(x.ips) ? x.ips.length : x.ips, a = [];
   if (n > 1) a.push(el('span', { cls: 'flag', text: '⚑ ' + n + ' farklı IP' }));
-  if (x.blocked) a.push(el('span', { cls: 'flag', text: '⚑ İkinci cihaz: ' + x.blocked + ' deneme' }));
+  if (x.devices > 1) a.push(el('span', { cls: 'flag', text: '⚑ ' + x.devices + ' farklı cihaz' }));
+  if (x.blocked) a.push(el('span', { cls: 'flag', text: '⚑ Engellenen ikinci giriş: ' + x.blocked }));
   return a;
 }
 function renderLive() {
@@ -658,11 +659,11 @@ function renderLive() {
   t.appendChild(el('tr', {}, ['Ad Soyad', 'Kod', 'Başlama', 'Bitiş', 'Son kayıt', 'IP', 'Uyarı', ''].map(h => el('th', { text: h }))));
   T.live.forEach(x => t.appendChild(el('tr', {}, [el('td', { text: x.name }), el('td', { cls: 'code', text: x.code }), el('td', { text: x.start }), el('td', { text: x.end }), el('td', { text: x.saved }),
     el('td', { text: x.ips.join(', ') }), el('td', {}, flagPills(x)),
-    el('td', {}, [x.lock === 'kilitli' ? el('button', { cls: 'small', text: 'Cihaz kilidini aç', onclick: () => unlock(x) }) : el('span', { cls: 'muted', text: x.lock === 'acik' ? 'Kilit açık' : '' })])])));
+    el('td', {}, [x.online ? el('button', { cls: 'small', text: 'Oturumu kapat', onclick: () => closeSession(x) }) : el('span', { cls: 'muted', text: 'Sayfası kapalı' })])])));
 }
-async function unlock(x) {
-  if (!await ask('Cihaz kilidini aç', x.name + ' sınava başka bir cihazdan devam edebilecek. Kodla giren ilk cihaz sınava bağlanır, eskisi çalışmaz.\n\nBunu yalnızca öğrencinin cihazı bozulduysa ya da tarayıcısı değiştiyse yapın.', 'Kilidi aç')) return;
-  try { await call('tApiUnlock', T.code, T.exam.id, x.code); toast('Kilit açıldı. Öğrenci şimdi yeni cihazdan girebilir.'); await loadView(); } catch (e) { toast(e.message); }
+async function closeSession(x) {
+  if (!await ask('Oturumu kapat', x.name + ' için açık görünen oturum kapatılacak ve hemen başka cihazdan girebilecek.\n\nBunu öğrencinin cihazı bozulduysa ya da kapandıysa kullanın. Eski cihazda sayfa hâlâ açıksa oturumu kendiliğinden geri alır. Cevaplar silinmez.', 'Oturumu kapat')) return;
+  try { await call('tApiCloseSession', T.code, T.exam.id, x.code); toast('Oturum kapatıldı. Öğrenci şimdi girebilir.'); await loadView(); } catch (e) { toast(e.message); }
 }
 $('lvRef').onclick = loadView;
 
@@ -1085,9 +1086,9 @@ function renderResults() {
 $('csv').onclick = () => {
   const rows = currentResults();
   const q = v => '"' + String(v).replace(/"/g, '""') + '"';
-  const lines = [['Ad Soyad', 'Kod', 'Sınav', 'Puan', 'Toplam', 'Yüzde', 'Doğru', 'Yanlış', 'Boş', 'Süre (dk)', 'Teslim', 'Şekil', 'Puan bekleyen dosya', 'Farklı IP sayısı', 'Engellenen ikinci cihaz'].map(q).join(';')]
+  const lines = [['Ad Soyad', 'Kod', 'Sınav', 'Puan', 'Toplam', 'Yüzde', 'Doğru', 'Yanlış', 'Boş', 'Süre (dk)', 'Teslim', 'Şekil', 'Puan bekleyen dosya', 'Farklı IP sayısı', 'Farklı cihaz sayısı', 'Engellenen ikinci giriş'].map(q).join(';')]
     .concat(rows.map(r => [r.name, r.code, r.exam, r.score, r.total, String(pct(r.score, r.total)).replace('.', ','), r.right, r.wrong, r.blank,
-      String(r.minutes).replace('.', ','), r.at, r.how, r.pending, r.ips, r.blocked].map(q).join(';')));
+      String(r.minutes).replace('.', ','), r.at, r.how, r.pending, r.ips, r.devices, r.blocked].map(q).join(';')));
   const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
   const a = el('a', { href: URL.createObjectURL(blob), download: ($('rExam').value || 'tum') + '-sonuclar.csv' });
   document.body.appendChild(a); a.click(); a.remove();
