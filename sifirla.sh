@@ -5,15 +5,19 @@
 #   curl -fsSL https://raw.githubusercontent.com/ngnbysl/siber-akademi-sinav/main/sifirla.sh | sudo bash -s -- --onay EVET
 #
 # Silinir : öğrenciler, eğitmenler, bütün sorular, sınavlar, notlar (sonuç/cevap/oturum), yüklenen ve teslim edilen dosyalar
-# Kalır   : yönetici kayıtları (aynı yönetici koduyla girersiniz)
+# Kalır   : yönetici kayıtları (aynı yönetici koduyla girersiniz) ve Kayıtlar sekmesi
+# --kayitlar eklenirse Kayıtlar sekmesi de (giriş, IP, cevap ve değişiklik kayıtları) boşaltılır:
+#   ... | sudo bash -s -- --kayitlar --onay EVET
 # Önce    : veritabanının tam yedeği data/backups/sifirlama-oncesi-TARIH.db olarak alınır
 set -euo pipefail
 DIR=/opt/sinav-sistemi
 ONAY=""
+KAYITLAR=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --onay) ONAY="${2:-}"; shift 2 ;;
     --dizin) DIR="${2:-}"; shift 2 ;;
+    --kayitlar) KAYITLAR=1; shift ;;
     *) shift ;;
   esac
 done
@@ -22,6 +26,7 @@ if [ ! -f "$DIR/docker-compose.yml" ]; then echo "Sistem bulunamadı: $DIR"; exi
 if [ "$ONAY" != "EVET" ]; then
   echo "DİKKAT: Yönetici kayıtları dışındaki BÜTÜN VERİLER silinecek:"
   echo "  öğrenciler, eğitmenler, sorular, sınavlar, notlar, yüklenen ve teslim edilen dosyalar."
+  if [ -n "$KAYITLAR" ]; then echo "  Kayıtlar sekmesi (giriş, IP, cevap ve değişiklik kayıtları) de silinecek."; fi
   echo "Emin iseniz komutun sonuna  --onay EVET  ekleyip tekrar çalıştırın."
   exit 1
 fi
@@ -32,7 +37,7 @@ echo ">> Sistem durduruluyor..."
 docker compose stop sinav >/dev/null
 
 echo ">> Yedek alınıyor ve veriler siliniyor..."
-docker compose run --rm -T --no-deps sinav node --no-warnings - <<'NODE'
+docker compose run --rm -T --no-deps -e KAYITLARI_SIL="$KAYITLAR" sinav node --no-warnings - <<'NODE'
 const { DatabaseSync } = require('node:sqlite');
 const fs = require('fs');
 const db = new DatabaseSync('/data/sinav.db');
@@ -77,12 +82,15 @@ try {
   });
   admins.forEach((r, i) => addRow.run('Eğitmenler', i + 1, JSON.stringify(r)));
   try { db.exec('DELETE FROM props'); } catch (e) {}
+  // Eski sürümlerde kayıt tablosu yoktur
+  if (process.env.KAYITLARI_SIL && db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'kayitlar'").get()) n.kayit = db.prepare('DELETE FROM kayitlar').run().changes;
   db.exec('COMMIT');
 } catch (e) { db.exec('ROLLBACK'); throw e; }
 db.exec('VACUUM');
 db.close();
 console.log('   Yedek: data/backups/' + bak.split('/').pop());
 console.log('   Silinen: ' + n.ogrenci + ' öğrenci, ' + n.sinav + ' sınav, ' + n.sonuc + ' sonuç ve bütün sorular, cevaplar, oturumlar, eğitmenler.');
+if (n.kayit !== undefined) console.log('   Silinen kayıt (giriş, IP, cevap, değişiklik): ' + n.kayit);
 console.log('   Kalan: ' + admins.length + ' yönetici kaydı.');
 NODE
 

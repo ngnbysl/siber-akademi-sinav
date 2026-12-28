@@ -59,7 +59,7 @@ Kendi sunucunuzda çalışan çevrim içi sınav sistemi. Öğrenciler, eğitmen
 - Aynı adresten çok sayıda yanlış kod denenirse 10 dakika bekletme. Yüklenen dosyalar tarayıcıda betik çalıştıramaz. Öğrenci dosyalarını yalnızca yetkili eğitmenler indirebilir.
 
 - **Kayıtlar 90 gün saklanır.** Değiştirmek için `.env` dosyasına `KAYIT_GUN=30` gibi bir satır ekleyip `sudo bash kur.sh` çalıştırın. Silinen kayıtlar, yedeklerin süresi dolana kadar yedeklerde kalır. Hatalı girişte yazılan kodlar maskelenir. IP adresi kişisel veridir; öğrenciye sınav kuralları ekranında bilgi verilir.
-- Sıfırlama kayıtları silmez.
+- Sıfırlama kayıtları silmez; silmek için 8.1'deki `--kayitlar` seçeneği kullanılır.
 
 ### Sistemde olmayanlar
 - Sonuçların e-postayla gönderilmesi, öğrencinin puanını görmesi
@@ -356,7 +356,13 @@ curl -fsSL https://raw.githubusercontent.com/ngnbysl/siber-akademi-sinav/main/si
 ```
 
 - **Silinir:** öğrenciler, eğitmenler, sorular, sınavlar, bütün notlar, yüklenen ve teslim edilen dosyalar.
-- **Kalır:** yönetici kayıtları (aynı kodla girersiniz).
+- **Kalır:** yönetici kayıtları (aynı kodla girersiniz) ve Kayıtlar sekmesi.
+
+Kayıtlar sekmesini de (giriş, IP, cevap ve değişiklik kayıtları) boşaltmak için `--kayitlar` ekleyin:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ngnbysl/siber-akademi-sinav/main/sifirla.sh | sudo bash -s -- --kayitlar --onay EVET
+```
 
 ### 8.2 Yalnızca notları silmek
 
