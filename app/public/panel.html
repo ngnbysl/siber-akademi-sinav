@@ -296,6 +296,8 @@
     <div id="boxMC">
       <label class="f">Şıklar <span class="muted" id="optHint" style="font-weight:400"></span></label>
       <div id="opts"></div>
+      <button type="button" class="small" id="optAdd">+ Şık ekle</button>
+      <div class="checks" id="pickBox"><label><input id="fPick" type="checkbox"> Öğrenciye kaç şık seçeceğini söyle (doğru şık sayısı kadar seçebilir)</label></div>
     </div>
     <div id="boxTF" class="hidden">
       <label class="f">Doğru cevap</label>
@@ -410,7 +412,7 @@
     </ul>
 
     <h3>4. Soru tiplerine göre dikkat edilecekler</h3>
-    <p><b>Çoktan seçmeli:</b> 2–5 şık yazın ve doğru şıkkı işaretleyin.</p>
+    <p><b>Çoktan seçmeli:</b> En az 2, en fazla 26 şık yazın ve doğru şıkkı işaretleyin.</p>
     <ul>
       <li>Şıkların sırası her öğrencide rastgeledir. Bu yüzden "Yukarıdakilerin hepsi", "A ve B" gibi başka şıkların yerine bağlı ifadeler kullanmayın.</li>
       <li>Yanlış şıklar mantıklı görünsün; doğru şık diğerlerinden belirgin biçimde uzun ya da ayrıntılı olmasın.</li>
@@ -418,7 +420,7 @@
     <p><b>Çoklu seçim:</b> Birden fazla doğru şık varsa bu tipi seçin ve doğru şıkların hepsini işaretleyin.</p>
     <ul>
       <li>Öğrenci tam puanı ancak doğru şıkların hepsini, yalnızca onları işaretlerse alır. Eksik ya da fazla işaret 0 puandır.</li>
-      <li>Öğrenciye birden fazla doğru olabileceği söylenir, kaç tane olduğu söylenmez. İsterseniz sayıyı soru metnine yazın.</li>
+      <li>Öğrenciye birden fazla doğru olabileceği söylenir, kaç tane olduğu söylenmez. Sayıyı söylemek için "Öğrenciye kaç şık seçeceğini söyle" kutusunu işaretleyin; öğrenci o sayıdan fazlasını seçemez.</li>
     </ul>
     <p><b>Doğru/Yanlış:</b> Cümle tek bir iddia içersin. "Her zaman", "asla" gibi kelimeler cevabı ele verir.</p>
     <p><b>Kısa cevap:</b> Sistem öğrencinin yazdığını sizin cevabınızla karşılaştırır.</p>
@@ -659,9 +661,10 @@ function renderQuestions() {
     ]));
   });
 }
+const ABC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 function answerText(q) {
-  if (q.type === 'Çoktan seçmeli') { const i = 'ABCDE'.indexOf(String(q.correct).toUpperCase().charAt(0)); return q.correct + (i >= 0 && q.options[i] ? ') ' + q.options[i] : ''); }
-  if (q.type === 'Çoklu seçim') return String(q.correct).split(',').map(l => l + ') ' + (q.options['ABCDE'.indexOf(l)] || '')).join(' | ');
+  if (q.type === 'Çoktan seçmeli') { const i = ABC.indexOf(String(q.correct).toUpperCase().charAt(0)); return q.correct + (i >= 0 && q.options[i] ? ') ' + q.options[i] : ''); }
+  if (q.type === 'Çoklu seçim') return String(q.correct).split(',').map(l => l + ') ' + (q.options[ABC.indexOf(l)] || '')).join(' | ');
   if (q.type === 'Doğru/Yanlış') return /^d/i.test(q.correct) ? 'Doğru' : 'Yanlış';
   return q.correct + (q.alternatives ? '  (+ alternatifler)' : '');
 }
@@ -674,12 +677,18 @@ async function delQ(q) {
 
 function buildOpts(values, correct) {
   const box = $('opts'); box.innerHTML = '';
-  'ABCDE'.split('').forEach((l, i) => {
-    const r = el('input', { type: 'checkbox', name: 'mc', value: l, 'aria-label': l + ' doğru' }); r.checked = correct.indexOf(l) >= 0;
-    const inp = el('input', { 'data-opt': l, placeholder: i < 2 ? 'Şık ' + l : 'Şık ' + l + ' (isteğe bağlı)' }); inp.value = values[i] || '';
-    box.appendChild(el('div', { cls: 'opt' }, [r, el('b', { text: l + ')' }), inp]));
-  });
+  ABC.slice(0, Math.max(5, values.length)).split('').forEach((l, i) => addOpt(l, i, values[i] || '', correct.indexOf(l) >= 0));
+  $('optAdd').classList.toggle('hidden', box.children.length >= ABC.length);
 }
+function addOpt(l, i, value, right) {
+    const r = el('input', { type: 'checkbox', name: 'mc', value: l, 'aria-label': l + ' doğru' }); r.checked = right;
+    const inp = el('input', { 'data-opt': l, placeholder: i < 2 ? 'Şık ' + l : 'Şık ' + l + ' (isteğe bağlı)' }); inp.value = value;
+    $('opts').appendChild(el('div', { cls: 'opt' }, [r, el('b', { text: l + ')' }), inp]));
+}
+$('optAdd').onclick = () => {
+  const i = $('opts').children.length; addOpt(ABC[i], i, '', false); showTypeBoxes();
+  $('optAdd').classList.toggle('hidden', i + 1 >= ABC.length); document.querySelector('[data-opt=' + ABC[i] + ']').focus();
+};
 function showTypeBoxes() {
   const t = $('fType').value;
   const multi = t === 'Çoklu seçim';
@@ -687,6 +696,7 @@ function showTypeBoxes() {
   if (!multi) marks.forEach(r => { if (r !== first) r.checked = false; });   // tek doğruya dönünce ilk işaret kalır
   marks.forEach(r => { r.type = multi ? 'checkbox' : 'radio'; });
   $('optHint').textContent = multi ? '(doğru şıkların hepsini soldan işaretleyin, en az 2 şık)' : '(doğru şıkkı soldan işaretleyin, en az 2 şık)';
+  $('pickBox').classList.toggle('hidden', !multi);
   $('boxMC').classList.toggle('hidden', !multi && t !== 'Çoktan seçmeli');
   $('boxTF').classList.toggle('hidden', t !== 'Doğru/Yanlış');
   $('boxSA').classList.toggle('hidden', t !== 'Kısa cevap');
@@ -701,6 +711,7 @@ function openQ(q, examId) {
   $('fType').value = q ? q.type : examId ? 'Dosya yükleme' : 'Çoktan seçmeli';
   $('fPoints').value = q ? q.points : 10;
   $('fText').value = q ? q.text : '';
+  $('fPick').checked = q ? !!q.pick : false;
   buildOpts(q ? q.options : [], !q ? [] : q.type === 'Çoklu seçim' ? String(q.correct).split(',') : q.type === 'Çoktan seçmeli' ? [String(q.correct).toUpperCase().charAt(0)] : []);
   document.querySelectorAll('input[name=tf]').forEach(r => r.checked = !!(q && q.type === 'Doğru/Yanlış' && r.value === (/^d/i.test(q.correct) ? 'D' : 'Y')));
   $('fCorrect').value = q && q.type === 'Kısa cevap' ? q.correct : '';
@@ -718,10 +729,10 @@ $('qSave').onclick = async () => {
   const type = $('fType').value;
   const q = { id: $('fId').value.trim(), isNew: !T.editing, type: type, text: $('fText').value.trim(),
     attachment: $('fAttach').value.trim(), points: Number($('fPoints').value) || 1, topic: $('fTopic').value.trim(),
-    active: $('fActive').checked, instructions: $('fInstr').value.trim(), fileTypes: $('fTypes').value, options: ['', '', '', '', ''], correct: '', alternatives: '' };
+    active: $('fActive').checked, instructions: $('fInstr').value.trim(), fileTypes: $('fTypes').value, options: ['', '', '', '', ''], correct: '', alternatives: '', pick: $('fPick').checked };
   if (!q.text) { $('qErr').textContent = 'Soru metni boş olamaz.'; return; }
   if (type === 'Çoktan seçmeli' || type === 'Çoklu seçim') {
-    q.options = 'ABCDE'.split('').map(l => document.querySelector('[data-opt=' + l + ']').value.trim());
+    q.options = Array.from(document.querySelectorAll('[data-opt]')).map(x => x.value.trim());
     q.correct = Array.from(document.querySelectorAll('input[name=mc]:checked')).map(r => r.value).join(',');
     if (!q.correct) { $('qErr').textContent = type === 'Çoklu seçim' ? 'Doğru şıkları işaretleyin.' : 'Doğru şıkkı işaretleyin.'; return; }
   } else if (type === 'Doğru/Yanlış') {
@@ -1204,12 +1215,12 @@ const IMP = {
        guess: { name: /^(adsoyad|adisoyadi|adsoyadi|isimsoyisim|isim|ad|adi|name|fullname|ogrenci|ogrenciadi|katilimci)$/, surname: /^(soyad|soyadi|soyisim|surname|lastname)$/,
                 email: /(eposta|mail)/, code: /^(kod|kodu|ogrencino|ogrencinumarasi|okulno|numara|no|tc|id|sicil)/, note: /^(not|aciklama|grup|sinif|sube)/ },
        tpl: [['Ad', 'Soyad', 'E-posta', 'Açıklama'], ['Ayşe', 'Yılmaz', 'ayse@ornek.com', 'Grup A']] },
-  q: { title: 'Soruları içe aktar', intro: 'Her satır bir soru. Tip: Çoktan seçmeli / Çoklu seçim / Doğru/Yanlış / Kısa cevap / Dosya yükleme (ÇS, Çoklu, DY, Kısa, Dosya da olur). Çoktan seçmelide doğru cevap harf (A-E) ya da şıkkın kendisi olabilir. Çoklu seçimde doğru harfleri virgülle yazın (A,C). Dosya yükleme sorusunda doğru cevap boş kalır.',
+  q: { title: 'Soruları içe aktar', intro: 'Her satır bir soru. Tip: Çoktan seçmeli / Çoklu seçim / Doğru/Yanlış / Kısa cevap / Dosya yükleme (ÇS, Çoklu, DY, Kısa, Dosya da olur). Çoktan seçmelide doğru cevap harf (A-E) ya da şıkkın kendisi olabilir. Çoklu seçimde doğru harfleri virgülle (A,C) ya da doğru şıkların kendisini | ile ayırarak yazın. Dosya yükleme sorusunda doğru cevap boş kalır.',
        fields: [['type', 'Tip', true], ['text', 'Soru metni', true], ['a', 'Şık A'], ['b', 'Şık B'], ['c', 'Şık C'], ['d', 'Şık D'], ['e', 'Şık E'],
-                ['correct', 'Doğru cevap'], ['alternatives', 'Diğer kabul edilen cevaplar'], ['points', 'Puan'], ['topic', 'Konu'], ['attachment', 'Ek dosya linki'], ['active', 'Aktif'], ['instructions', 'Talimatlar'], ['fileTypes', 'Dosya türleri'], ['id', 'Soru ID (boş: otomatik)']],
+                ['correct', 'Doğru cevap'], ['alternatives', 'Diğer kabul edilen cevaplar'], ['points', 'Puan'], ['topic', 'Konu'], ['attachment', 'Ek dosya linki'], ['active', 'Aktif'], ['instructions', 'Talimatlar'], ['fileTypes', 'Dosya türleri'], ['more', 'Ek şıklar'], ['pick', 'Seçilecek şık sayısı'], ['id', 'Soru ID (boş: otomatik)']],
        guess: { type: /^(tip|tur|soruturu|type)$/, text: /^(soru|sorumetni|metin|question)$/, a: /^(a|sika|secenekA)$/i, b: /^(b|sikb)$/, c: /^(c|sikc)$/, d: /^(d|sikd)$/, e: /^(e|sike)$/,
                 correct: /^(dogrucevap|cevap|dogru|answer|cevapanahtari)$/, alternatives: /(alternatif|digerkabul|kabuledilen)/, points: /^(puan|point)/, topic: /^(konu|topic)/,
-                attachment: /^(ek|ekdosya|eklink|dosya$|link)/, active: /^(aktif|active)/, instructions: /^(talimat|yonerge)/, fileTypes: /^(dosyatur|izinli|kabuledilendosya)/, id: /^(soruid|id|kod)$/ },
+                attachment: /^(ek|ekdosya|eklink|dosya$|link)/, active: /^(aktif|active)/, instructions: /^(talimat|yonerge)/, more: /^(eksik|digersik)/, pick: /^(secileceksik|seciminsayisi|secimsayisi)/, fileTypes: /^(dosyatur|izinli|kabuledilendosya)/, id: /^(soruid|id|kod)$/ },
        tpl: [['Tip', 'Soru metni', 'Şık A', 'Şık B', 'Şık C', 'Şık D', 'Şık E', 'Doğru cevap', 'Diğer kabul edilen cevaplar', 'Puan', 'Konu', 'Ek dosya linki', 'Aktif'],
              ['Çoktan seçmeli', 'ARP protokolünün görevi nedir?', 'Alan adını IP adresine çevirmek', 'IP adresine karşılık gelen MAC adresini bulmak', 'Port taramak', '', '', 'B', '', '10', 'ARP', '', 'Evet'],
              ['Doğru/Yanlış', 'UDP bağlantı kurmadan veri gönderir.', '', '', '', '', '', 'D', '', '5', 'TCP/UDP', '', 'Evet'],
@@ -1239,17 +1250,19 @@ const TPL = {
     cols: [['Tip', 17, 'Zorunlu. Listeden seçin: Çoktan seçmeli, Çoklu seçim, Doğru/Yanlış, Kısa cevap ya da Dosya yükleme.'],
       ['Soru metni', 50, 'Zorunlu. Hücrede alt satıra geçmek için Alt+Enter (Mac: Ctrl+Option+Enter).'],
       ['Şık A', 24, 'Çoktan seçmeli ve çoklu seçim. En az A ve B dolu olmalı.'], ['Şık B', 24], ['Şık C', 24], ['Şık D', 24], ['Şık E', 24],
-      ['Doğru cevap', 18, 'Dosya yükleme dışında zorunlu.\nÇoktan seçmeli: doğru şıkkın harfi (A-E).\nÇoklu seçim: doğru harfler virgülle (A,C).\nDoğru/Yanlış: D ya da Y.\nKısa cevap: beklenen cevap.'],
+      ['Doğru cevap', 18, 'Dosya yükleme dışında zorunlu.\nÇoktan seçmeli: doğru şıkkın harfi (A-E).\nÇoklu seçim: doğru harfler virgülle (A,C) ya da doğru şıkların kendisi, her satıra bir tane (Alt+Enter).\nDoğru/Yanlış: D ya da Y.\nKısa cevap: beklenen cevap.'],
       ['Diğer kabul edilen cevaplar', 28, 'Yalnızca kısa cevap. Alternatifleri | ile ayırın.'],
       ['Puan', 8, '1 ve üzeri tam sayı; boşsa 1. Öneri: kolay 5, orta 10, zor 15-20.'],
       ['Konu', 18, 'İsteğe bağlı. İstatistiklerde hangi konuda zorlanıldığını gösterir.'],
       ['Ek dosya linki', 26, 'İsteğe bağlı. https:// ile başlayan link. Dosyayı panelden de yükleyebilirsiniz.'],
       ['Aktif', 9, 'Evet: sınavlara gelir. Hayır: kaydedilir ama gelmez. Boş: Evet.'],
       ['Talimatlar', 40, 'İsteğe bağlı. Öğrenci soruyu açınca görür.'],
-      ['Dosya türleri', 22, 'Yalnızca dosya yükleme. Örnek: pdf, zip, pcap. Boşsa yaygın türler kabul edilir.']],
+      ['Dosya türleri', 22, 'Yalnızca dosya yükleme. Örnek: pdf, zip, pcap. Boşsa yaygın türler kabul edilir.'],
+      ['Ek şıklar', 24, 'İsteğe bağlı. 5 şıktan fazlası için. Her satıra bir şık (Alt+Enter) ya da | ile ayırın. En fazla 21 ek şık.'],
+      ['Seçilecek şık sayısı', 14, 'Yalnızca çoklu seçim, isteğe bağlı. Yazarsanız öğrenciye söylenir ve daha fazlasını seçemez. Doğru şık sayısıyla aynı olmalı.']],
     lists: { A: '"Çoktan seçmeli,Çoklu seçim,Doğru/Yanlış,Kısa cevap,Dosya yükleme"', M: '"Evet,Hayır"' }, whole: 'J',
     examples: [['Çoktan seçmeli', 'ARP protokolünün görevi nedir?', 'Alan adını IP adresine çevirmek', 'IP adresine karşılık gelen MAC adresini bulmak', 'Port taramak', 'IP adresi dağıtmak', '', 'B', '', 10, 'ARP', '', 'Evet'],
-      ['Çoklu seçim', 'Hangileri taşıma katmanı protokolüdür?', 'TCP', 'ARP', 'UDP', 'IP', '', 'A,C', '', 10, 'TCP/UDP', '', 'Evet'],
+      ['Çoklu seçim', 'Hangileri taşıma katmanı protokolüdür?', 'TCP', 'ARP', 'UDP', 'IP', '', 'A,C', '', 10, 'TCP/UDP', '', 'Evet', '', '', '', 2],
       ['Doğru/Yanlış', 'UDP, veri göndermeden önce bağlantı kurar.', '', '', '', '', '', 'Y', '', 5, 'TCP/UDP', '', 'Evet'],
       ['Kısa cevap', '192.168.10.77/27 adresinin ait olduğu ağın adresi nedir? Yalnızca adresi yazın.', '', '', '', '', '', '192.168.10.64', '192.168.10.64/27', 10, 'Subnetting', '', 'Evet'],
       ['Kısa cevap', 'Aşağıdaki çıktıda açık olan SSH portu kaçtır?\n\nPORT     STATE SERVICE\n2222/tcp open  ssh\n80/tcp   open  http', '', '', '', '', '', '2222', '', 15, 'Port tarama', '', 'Evet'],
@@ -1260,6 +1273,8 @@ const TPL = {
       '#Soru tipleri',
       '• Çoktan seçmeli: Şık A ve Şık B\'yi doldurun (en fazla E). Doğru cevap sütununa doğru şıkkın harfini yazın (A-E).',
       '• Çoklu seçim: Birden fazla doğru şık varsa kullanın. Doğru cevap sütununa doğru harflerin hepsini virgülle yazın (A,C). Eksik ya da fazla işaretleyen öğrenci 0 alır.',
+      '   Harf yerine doğru şıkların kendisini de yazabilirsiniz (her satıra bir tane). Öğrenciye kaç şık seçeceğini söylemek için "Seçilecek şık sayısı" sütununu doldurun.',
+      '• 5 şıktan fazlası gerekiyorsa kalanları "Ek şıklar" sütununa, her satıra bir şık gelecek biçimde yazın.',
       '• Doğru/Yanlış: Şık sütunlarını boş bırakın. Doğru cevap: D (doğru) ya da Y (yanlış).',
       '• Kısa cevap: Şıkları boş bırakın. Beklenen cevabı yazın; başka yazımları "Diğer kabul edilen cevaplar" sütununa | ile ayırarak ekleyin.',
       '   Büyük/küçük harf, boşluk ve Türkçe karakter farkı önemsenmez; sayılar sayı olarak karşılaştırılır (62 = 62,0).',
@@ -1418,7 +1433,7 @@ function impMapped() {
   document.querySelectorAll('#iMaps select').forEach(s => { m[s.dataset.key] = s.value === '' ? -1 : Number(s.value); });
   const get = (r, k) => m[k] >= 0 ? String(r[m[k]] == null ? '' : r[m[k]]).trim() : '';
   if (T.imp.kind === 's') return T.imp.rows.map(r => ({ name: (get(r, 'name') + ' ' + get(r, 'surname')).trim(), email: get(r, 'email'), code: get(r, 'code'), note: get(r, 'note') }));
-  return T.imp.rows.map(r => ({ id: get(r, 'id'), type: get(r, 'type'), text: get(r, 'text'), options: ['a', 'b', 'c', 'd', 'e'].map(k => get(r, k)),
+  return T.imp.rows.map(r => ({ id: get(r, 'id'), type: get(r, 'type'), text: get(r, 'text'), options: ['a', 'b', 'c', 'd', 'e'].map(k => get(r, k)).concat(get(r, 'more').split(/[|\n]/).map(x => x.trim()).filter(Boolean)), pick: get(r, 'pick'),
     correct: get(r, 'correct'), alternatives: get(r, 'alternatives'), points: get(r, 'points'), topic: get(r, 'topic'), attachment: get(r, 'attachment'), active: get(r, 'active'), instructions: get(r, 'instructions'), fileTypes: get(r, 'fileTypes') }));
 }
 function renderImpPreview() {

@@ -163,6 +163,23 @@ const A = 'YONETICI';
     assert.deepStrictEqual(C('tApiQuestions', T, X).slice(2).map(q => q.correct), ['A,C', 'A,E', 'C']);
   }
 
+  /* 5'ten fazla şık ve seçilecek şık sayısı */
+  {
+    const X = C('tApiSaveExam', T, { title: 'Portlar', minutes: 30, active: true }, true).id;
+    const o = ['11', '12', '13', '14', '15', '16', '17', '18'], satir = d => Object.assign({ type: 'Çoklu seçim', text: 'p', options: o, points: 25 }, d);
+    const im = C('tApiImportQuestions', T, X, [satir({ correct: '12\n16\n18', pick: '3' }), satir({ correct: '12, 18' }), satir({ correct: '12|16', pick: 3 }), satir({ correct: '12|99' }),
+      { type: 'ÇS', text: 'p', options: o, correct: 'H' }]);
+    assert.deepStrictEqual([im.added.length, im.skipped.length], [3, 2]);
+    const qs = C('tApiQuestions', T, X);
+    assert.deepStrictEqual(qs.map(q => [q.correct, q.pick, q.options.length]), [['B,F,H', true, 8], ['B,H', false, 8], ['H', false, 8]]);
+    C('tApiSaveQuestion', T, X, Object.assign({}, qs[0], { isNew: false }));
+    assert.deepStrictEqual(C('tApiQuestions', T, X)[0], qs[0]);
+    const k = C('aApiAddStudents', A, [{ name: 'Port Aday' }]).added[0].code, s = C('apiStart', k, X);
+    assert.deepStrictEqual(s.questions.map(q => [q.options.length, q.pick]), [[8, 3], [8, 0], [8, 0]]);
+    C('apiSubmit', k, X, { [qs[0].id]: 'H,B,F', [qs[1].id]: 'B', [qs[2].id]: 'H' }, false);
+    assert.strictEqual(C('tApiResults', T).results.find(r => r.code === k).score, 25 + qs[2].points);
+  }
+
   /* Koruma kuralları ve dışarıya kapalı fonksiyonlar */
   assert.throws(() => C('tApiDeleteQuestion', T, q1), /teslim edilmiş/);
   assert.throws(() => C('tApiDeleteExam', T, E), /teslim edilmiş/);

@@ -21,7 +21,8 @@ Kendi sunucunuzda çalışan çevrim içi sınav sistemi. Öğrenciler, eğitmen
 ### Eğitmen (kendi oluşturduğu ve yetki verilen sınavlarda)
 - **Sınav oluşturur**, sonra sınavın içine **soru ekler**: yeni soru yazar, havuzdaki sorulardan seçer ya da Excel/CSV'den aktarır. Soruların sırasını oklarla değiştirir.
 - Beş soru tipi var: **Dosya yükleme**, çoktan seçmeli (tek doğru), çoklu seçim (birden fazla doğru), doğru/yanlış, kısa cevap. Aynı sınavda karışık kullanılabilir.
-- Çoklu seçimde öğrenci tam puanı ancak doğru şıkların hepsini, yalnızca onları işaretlerse alır. Excel'de doğru cevap `A,C` biçiminde yazılır.
+- Çoklu seçimde öğrenci tam puanı ancak doğru şıkların hepsini, yalnızca onları işaretlerse alır. Excel'de doğru cevap `A,C` biçiminde ya da doğru şıkların kendisiyle yazılır. İstenirse öğrenciye kaç şık seçeceği söylenir ve fazlasını seçemez.
+- Bir soruda en fazla 26 şık olabilir. Excel'de 5'ten sonrakiler "Ek şıklar" sütununa yazılır.
 - Şıkların sırası her öğrenci için rastgele belirlenir. Öğrenci sayfayı yenilese de kendi sırası değişmez.
 - Her soruya talimat, puan, konu ve ek dosya ekler. Dosya sorusunda kabul edilen türleri belirler.
 - **Teslimler ve puanlama:** kimin hangi soruya dosya yüklediğini görür, dosyaları tek tek ya da ZIP olarak indirir, puan ve not girer. Birebir aynı dosyayı teslim edenler işaretlenir.

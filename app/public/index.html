@@ -69,6 +69,8 @@
   .opt:hover { border-color: #9CC3EA; }
   .opt.sel { border-color: var(--navy); background: #EEF3FB; }
   .opt input { margin-top: 4px; }
+  .opt.off { opacity: .55; cursor: not-allowed; }
+  .opts.cols { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 0 8px; }
   .hint.multi { margin: 0 0 10px; }
   .opt .lt { font-weight: 700; color: var(--navy); min-width: 1.2em; }
   textarea { font: inherit; width: 100%; min-height: 90px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; resize: vertical; }
@@ -429,14 +431,17 @@ function renderQ() {
   if (q.type === 'Dosya yükleme') card.appendChild(fileBox(q));
   else if (['Çoktan seçmeli', 'Çoklu seçim', 'Doğru/Yanlış'].indexOf(q.type) >= 0) {
     const multi = q.type === 'Çoklu seçim', picked = String(cur || '').split(',').filter(Boolean);
-    if (multi) card.appendChild(el('p', { cls: 'hint multi', text: 'Birden fazla doğru cevap olabilir. Doğru bulduğunuz bütün şıkları işaretleyin. Eksik ya da fazla işaretlenen soru puan almaz.' }));
+    if (multi) card.appendChild(el('p', { cls: 'hint multi', text: q.pick
+      ? 'Doğru olan ' + q.pick + ' şıkkı işaretleyin. Puan almak için ' + q.pick + ' seçimin de doğru olması gerekir. Seçilen: ' + picked.length + ' / ' + q.pick
+      : 'Birden fazla doğru cevap olabilir. Doğru bulduğunuz bütün şıkları işaretleyin. Eksik ya da fazla işaretlenen soru puan almaz.' }));
     const opts = q.type === 'Doğru/Yanlış' ? [{ k: 'D', t: 'Doğru' }, { k: 'Y', t: 'Yanlış' }] : q.options;
-    const labels = 'ABCDE';
+    const labels = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', full = multi && q.pick > 0 && picked.length >= q.pick;
+    const list = el('div', { cls: opts.length > 6 && opts.every(o => o.t.length <= 30) ? 'opts cols' : 'opts' }); card.appendChild(list);
     opts.forEach((o, i) => {
       const id = 'o_' + i;
       const input = el('input', { type: multi ? 'checkbox' : 'radio', name: 'opt', id: id, value: o.k });
       const on = picked.indexOf(o.k) >= 0;
-      if (on) input.checked = true;
+      if (on) input.checked = true; else if (full) input.disabled = true;
       input.addEventListener('change', () => {
         setAnswer(q.key, multi ? (on ? picked.filter(k => k !== o.k) : picked.concat(o.k)).sort().join(',') : o.k);
         renderQ(); $(id).focus();
@@ -444,7 +449,7 @@ function renderQ() {
       const kids = [input];
       if (q.type !== 'Doğru/Yanlış') kids.push(el('span', { cls: 'lt', text: labels[i] + ')' }));
       kids.push(el('span', { text: o.t }));
-      card.appendChild(el('label', { cls: 'opt' + (on ? ' sel' : ''), for: id }, kids));
+      list.appendChild(el('label', { cls: 'opt' + (on ? ' sel' : full ? ' off' : ''), for: id }, kids));
     });
     if (cur) card.appendChild(el('button', { cls: 'ghost hint', text: 'Seçimi temizle', onclick: () => { setAnswer(q.key, ''); renderQ(); } }));
   } else {

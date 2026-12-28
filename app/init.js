@@ -12,7 +12,7 @@ const HEADERS = {
   'Eğitmenler': ['Giriş Kodu', 'Ad Soyad', 'Rol', '', 'Açıklama']
 };
 const QUESTION_HEADER = ['Soru ID', 'Tip', 'Soru Metni', 'Ek Dosya (link)', 'Şık A', 'Şık B', 'Şık C', 'Şık D', 'Şık E', 'Doğru Cevap', 'Diğer Kabul Edilen Cevaplar', 'Puan', 'Konu', 'Aktif',
-  'Talimat', 'İzinli Dosya Türleri', 'Ekleyen'];
+  'Talimat', 'İzinli Dosya Türleri', 'Ekleyen', 'Ek Şıklar', 'Seçim Sayısını Göster'];
 HEADERS['Sorular'] = QUESTION_HEADER;
 const TAIL = {
   'Sonuçlar': ['Teslim Zamanı', 'Sınav Kodu', 'Öğrenci Kodu', 'Ad Soyad', 'Puan', 'Toplam Puan', 'Yüzde', 'Doğru', 'Yanlış', 'Boş', 'Süre (dk)', 'Teslim Şekli', 'Değerlendirme Bekleyen'],
