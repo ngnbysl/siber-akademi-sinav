@@ -287,6 +287,17 @@ const A = 'YONETICI';
     [['tApiAnswers', k, X, k], ['tApiAnswerStats', k, ids[0], ''], ['tApiAnswersAll', k, '']].forEach(([f, ...z]) => assert.throws(() => C(f, ...z), /bulunamadı/), 'öğrenci göremez');
   }
 
+  /* Açılışı bekleyen sınavda kalan süre bildirilir */
+  {
+    const p = n => (n < 10 ? '0' : '') + n, d = new Date(Date.now() + 5 * 3600000);   // 2 saat sonrası, UTC+3
+    const open = d.getUTCFullYear() + '-' + p(d.getUTCMonth() + 1) + '-' + p(d.getUTCDate()) + 'T' + p(d.getUTCHours()) + ':' + p(d.getUTCMinutes());
+    const X = C('tApiSaveExam', T, { title: 'Bekleyen', minutes: 30, active: true, open }, true).id, k = C('aApiAddStudents', A, [{ name: 'Bekleyen Aday' }]).added[0].code;
+    const x = C('apiLogin', k).exams.find(x => x.id === X);
+    assert.strictEqual(x.status, 'kapali');
+    assert.ok(x.openIn > 118 * 60000 && x.openIn <= 120 * 60000);
+    assert.throws(() => C('apiStart', k, X), /henüz açılmadı/);
+  }
+
   /* Sayfalarda aynı kimlik iki kez kullanılmamalı */
   ['index.html', 'panel.html'].forEach(f => {
     const ids = [...fs.readFileSync(path.join(__dirname, '../public', f), 'utf8').matchAll(/ id="([^"]+)"/g)].map(m => m[1]);

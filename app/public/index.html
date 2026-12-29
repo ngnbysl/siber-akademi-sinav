@@ -393,8 +393,18 @@ async function refreshList() {
   finally { busy(false); }
 }
 
+const startButton = x => el('button', { cls: 'primary', text: x.status === 'devam' ? 'Kaldığın yerden devam et' : 'Sınava başla', onclick: () => startExam(x) });
+/* Açılış saati gelen sınavın düğmesi kendiliğinden çıkar. Saati, sınav başlatılırken sunucu ayrıca denetler. */
+setInterval(() => {
+  S.waiting = (S.waiting || []).filter(w => {
+    if (performance.now() < w.at) return true;
+    w.btn.replaceWith(startButton(Object.assign({}, w.exam, { status: 'acik', info: '' })));
+    return false;
+  });
+}, 500);
+
 function renderList(data) {
-  S.code = data.code; S.name = data.name;
+  S.code = data.code; S.name = data.name; S.waiting = [];
   $('hello').textContent = 'Merhaba, ' + data.name;
   $('listErr').textContent = '';
   const box = $('exams'); box.innerHTML = '';
@@ -402,9 +412,11 @@ function renderList(data) {
   data.exams.forEach(x => {
     let action;
     if (x.status === 'tamamlandi') action = el('span', { cls: 'badge', text: 'Teslim edildi' });
-    else if (x.status === 'kapali') action = el('button', { disabled: 'disabled', text: x.info || 'Kapalı' });
-    else action = el('button', { cls: 'primary', text: x.status === 'devam' ? 'Kaldığın yerden devam et' : 'Sınava başla',
-                                 onclick: () => startExam(x) });
+    else if (x.status === 'kapali') {
+      action = el('button', { disabled: 'disabled', text: x.info || 'Kapalı' });
+      if (x.openIn > 0) S.waiting.push({ at: performance.now() + x.openIn, exam: x, btn: action });
+    }
+    else action = startButton(x);
     box.appendChild(el('div', { cls: 'card exam' }, [
       el('div', {}, [
         el('h2', { text: x.title }),

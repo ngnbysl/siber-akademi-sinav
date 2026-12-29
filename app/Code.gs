@@ -147,7 +147,8 @@ function apiLogin(code) {
     else if (e.close && now > e.close) { status = 'kapali'; info = 'Sınav kapandı'; }
     return {
       id: e.id, title: e.title, minutes: e.minutes, desc: e.desc, rules: e.rules,
-      count: examCount_(e), status: status, info: info
+      count: examCount_(e), status: status, info: info,
+      openIn: status === 'kapali' && e.open && now < e.open ? e.open.getTime() - now.getTime() : 0   // açılışa kalan ms; adayın saatine bağlı değildir
     };
   });
   return { code: student.code, name: student.name, exams: list };
