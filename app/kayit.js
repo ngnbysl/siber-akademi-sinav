@@ -93,6 +93,7 @@ const ACTIONS = {
   tApiSaveExam: ['Sınav', (c, a) => sinav(c, a[1] && String(a[1].id || '').toUpperCase()), (c, a, old, r) => diff('sinav', old, sinav(c, r.id)), (a, r) => r.id],
   tApiSetExamQuestions: ['Sınav', (c, a) => sinav(c, a[1]), (c, a, old) => diff('sinav', old, sinav(c, a[1])), a => a[1]],
   tApiDeleteExam: ['Sınav', none, () => 'Sınav silindi', a => a[1]],
+  tApiAnswersAll: ['Dosya indirme', none, (c, a, o, r) => 'Aday cevapları indirildi (' + r.length + ' satır)', a => a[1]],
   tApiCloseSession: ['Oturum kapatma', none, (c, a) => kisi(c, O, a[2]) + ' (' + a[2] + ') öğrencisinin açık oturumu kapatıldı', a => a[1]],
   aApiAddStudents: ['Kişi', none, (c, a, o, r) => r.added.length + ' öğrenci eklendi'],
   aApiUpdateStudent: ['Kişi', (c, a) => kisi(c, O, a[1]), (c, a, old) => 'Öğrenci güncellendi: ' + old + ' → ' + kisi(c, O, a[1])],

@@ -102,6 +102,15 @@
   .opt b { color: var(--navy); }
   .boldbtn { padding: 1px 9px; margin-left: 6px; font-weight: 800; font-size: 13px; line-height: 1.5; border-radius: 6px; }
   .preview { white-space: pre-wrap; font-size: 14px; font-weight: 400; margin-top: 6px; padding: 8px 12px; border: 1px dashed var(--line); border-radius: 8px; background: #F8FAFC; }
+  .ans { border-top: 1px solid var(--line); padding: 12px 0; }
+  .ans .h { display: flex; gap: 10px; align-items: baseline; justify-content: space-between; }
+  .atext { margin: 4px 0 8px; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 7.5em; overflow-y: auto; }
+  .chip { display: inline-block; margin: 0 6px 6px 0; padding: 3px 10px; border-radius: 8px; border: 1px solid var(--line); font-size: 13.5px; overflow-wrap: anywhere; }
+  .chip.ok { background: #E8F5E9; border-color: #A5D6A7; color: #1B5E20; }
+  .chip.no { background: #FDECEA; border-color: #F5B7B1; color: #9B1C1C; }
+  .chip.miss { border-style: dashed; border-color: #A5D6A7; color: #1B5E20; }
+  .st { font-weight: 700; font-size: 13px; white-space: nowrap; }
+  .st.dogru { color: #2E7D32; } .st.kismen { color: #B45309; } .st.yanlis { color: #B3261E; } .st.bos, .st.dosya { color: #5B6675; }
   .flag { display: inline-block; margin: 1px 4px 1px 0; padding: 2px 8px; border-radius: 999px; background: #FDECEA; color: #9B1C1C; font-size: 12px; font-weight: 600; white-space: nowrap; }
   .checks { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 14px; }
   .checks label { display: flex; gap: 6px; align-items: center; }
@@ -280,6 +289,7 @@
       <div class="toolbar">
         <select id="rExam"></select>
         <span class="sp"></span>
+        <button id="ansCsv">Cevapları indir (CSV)</button>
         <button id="csv">Sonuçları indir (CSV)</button>
         <button id="refreshR">Yenile</button>
       </div>
@@ -379,6 +389,16 @@
     <div id="eStaffBox"><label class="f">Bu sınavı yönetecek eğitmenler</label><div class="mods" id="eStaff"></div></div>
     <div id="eErr" class="error"></div>
     <div class="actions"><button id="eCancel">Vazgeç</button><button id="eSave" class="primary">Kaydet</button></div>
+  </div>
+</div>
+
+<!-- Aday cevapları ve şık dağılımı -->
+<div id="ansModal" class="modal hidden" role="dialog" aria-modal="true">
+  <div class="card">
+    <h2 id="ansTitle"></h2>
+    <p class="muted" id="ansInfo" style="margin:4px 0 12px"></p>
+    <div id="ansBody"></div>
+    <div class="actions"><button id="ansClose">Kapat</button></div>
   </div>
 </div>
 
@@ -1125,26 +1145,70 @@ function renderResults() {
    ['En düşük', ps.length ? fmtPct(Math.min.apply(null, ps)) : '-'], ['En yüksek', ps.length ? fmtPct(Math.max.apply(null, ps)) : '-']]
     .forEach(t => tiles.appendChild(el('div', { cls: 'tile' }, [el('div', { cls: 'v', text: t[1] }), el('div', { cls: 'l', text: t[0] })])));
   const tb = $('rTable'); tb.innerHTML = '';
-  tb.appendChild(el('tr', {}, ['Ad Soyad', 'Kod', 'Sınav', 'Puan', 'Yüzde', 'D / K / Y / B', 'Süre (dk)', 'Teslim', 'Şekil', 'Durum', 'Uyarı']
+  tb.appendChild(el('tr', {}, ['Ad Soyad', 'Kod', 'Sınav', 'Puan', 'Yüzde', 'D / K / Y / B', 'Süre (dk)', 'Teslim', 'Şekil', 'Durum', 'Uyarı', '']
     .map((h, i) => el('th', { cls: [3, 4, 6].indexOf(i) >= 0 ? 'n' : '', text: h }))));
-  if (!rows.length) tb.appendChild(el('tr', {}, [el('td', { colspan: '11', cls: 'muted', text: 'Henüz sonuç yok.' })]));
+  if (!rows.length) tb.appendChild(el('tr', {}, [el('td', { colspan: '12', cls: 'muted', text: 'Henüz sonuç yok.' })]));
   rows.slice().sort((a, b) => a.name.localeCompare(b.name, 'tr')).forEach(r => tb.appendChild(el('tr', {}, [
     el('td', { text: r.name }), el('td', { text: r.code }), el('td', { text: r.exam }),
     el('td', { cls: 'n', text: r.score + ' / ' + r.total }), el('td', { cls: 'n', text: fmtPct(pct(r.score, r.total)) }),
     el('td', { text: r.right + ' / ' + r.partial + ' / ' + r.wrong + ' / ' + r.blank }), el('td', { cls: 'n', text: String(r.minutes).replace('.', ',') }),
     el('td', { text: r.at }), el('td', { text: r.how }),
-    el('td', { cls: r.pending ? 'pend' : 'ok', text: r.pending ? r.pending + ' dosya puan bekliyor' : 'Kesin' }), el('td', {}, flagPills(r))])));
+    el('td', { cls: r.pending ? 'pend' : 'ok', text: r.pending ? r.pending + ' dosya puan bekliyor' : 'Kesin' }), el('td', {}, flagPills(r)),
+    el('td', {}, [el('button', { cls: 'small', style: 'white-space:nowrap', text: 'Cevapları gör', onclick: () => showAnswers(r) })])])));
   const st = $('sTable'); st.innerHTML = '';
-  st.appendChild(el('tr', {}, ['Soru', 'Metin', 'Cevaplayan', 'Doğru', 'Başarı'].map((h, i) => el('th', { cls: i === 2 || i === 3 ? 'n' : '', text: h }))));
-  if (!R.questions.length) st.appendChild(el('tr', {}, [el('td', { colspan: '5', cls: 'muted', text: 'Henüz cevap yok.' })]));
+  st.appendChild(el('tr', {}, ['Soru', 'Metin', 'Cevaplayan', 'Doğru', 'Başarı', ''].map((h, i) => el('th', { cls: i === 2 || i === 3 ? 'n' : '', text: h }))));
+  if (!R.questions.length) st.appendChild(el('tr', {}, [el('td', { colspan: '6', cls: 'muted', text: 'Henüz cevap yok.' })]));
   R.questions.forEach(q => {
     const p = q.rate;
     st.appendChild(el('tr', {}, [el('td', { text: q.id }), el('td', { text: q.text.length > 110 ? q.text.slice(0, 110) + '…' : q.text }),
       el('td', { cls: 'n', text: String(q.n) }), el('td', { cls: 'n', text: q.right + (q.partial ? ' (+' + q.partial + ' kısmen)' : '') }),
       el('td', {}, [el('div', { style: 'display:flex;gap:8px;align-items:center' }, [
-        el('div', { cls: 'bar' }, [el('i', { cls: p < 40 ? 'low' : p < 70 ? 'mid' : '', style: 'width:' + p + '%' })]), fmtPct(p)])])]));
+        el('div', { cls: 'bar' }, [el('i', { cls: p < 40 ? 'low' : p < 70 ? 'mid' : '', style: 'width:' + p + '%' })]), fmtPct(p)])]),
+      el('td', {}, [el('button', { cls: 'small', style: 'white-space:nowrap', text: 'Cevap dağılımı', onclick: () => showStats(q) })])]));
   });
 }
+
+/* ---------- Aday cevapları ve dağılım ---------- */
+const num = v => String(v).replace('.', ',');
+function openAns(title, info, nodes) {
+  $('ansTitle').textContent = title; $('ansInfo').textContent = info;
+  const b = $('ansBody'); b.innerHTML = ''; nodes.forEach(n => b.appendChild(n));
+  $('ansModal').classList.remove('hidden'); $('ansClose').focus({ preventScroll: true }); $('ansModal').scrollTop = 0;
+}
+$('ansClose').onclick = () => $('ansModal').classList.add('hidden');
+async function showAnswers(r) {
+  try {
+    const list = await call('tApiAnswers', T.code, r.exam, r.code), ST = { dogru: 'Doğru', kismen: 'Kısmen doğru', yanlis: 'Yanlış', bos: 'Boş', dosya: 'Dosya' };
+    openAns(r.name + ' (' + r.code + ')', r.exam + ' · ' + num(r.score) + ' / ' + num(r.total) + ' puan · Şık harfleri sizin yazdığınız sıraya göredir, adayın ekranındaki harf farklı olabilir.', list.map((x, i) => {
+      const one = x.correct.length <= 1 && !/seçim/.test(x.type);
+      const chips = x.given.map(g => el('span', { cls: 'chip ' + (x.file ? '' : x.status === 'dogru' || (!one && x.correct.indexOf(g) >= 0) ? 'ok' : 'no'), text: (x.file ? '' : x.status === 'dogru' || (!one && x.correct.indexOf(g) >= 0) ? '✓ ' : '✗ ') + g }));
+      const miss = x.status === 'dogru' ? [] : x.correct.filter(g => x.given.indexOf(g) < 0);
+      return el('div', { cls: 'ans' }, [
+        el('div', { cls: 'h' }, [el('b', { text: 'Soru ' + (i + 1) + ' · ' + x.id }), el('span', { cls: 'st ' + x.status, text: ST[x.status] + ' · ' + (x.pending ? 'puan bekliyor' : num(x.points) + ' / ' + num(x.max)) })]),
+        el('div', { cls: 'atext', text: x.text }),
+        el('div', {}, [el('span', { cls: 'muted', text: x.file ? 'Dosya: ' : 'Verdiği cevap: ' })].concat(chips.length ? chips : [el('span', { cls: 'muted', text: 'Boş bıraktı' })])),
+        miss.length ? el('div', {}, [el('span', { cls: 'muted', text: x.given.length && !one ? 'İşaretlemediği doğrular: ' : 'Doğru cevap: ' })].concat(miss.map(g => el('span', { cls: 'chip miss', text: g })))) : el('span')]);
+    }).concat(list.length ? [] : [el('div', { cls: 'empty', text: 'Bu adayın kayıtlı cevabı yok.' })]));
+  } catch (e) { toast(e.message); }
+}
+async function showStats(q) {
+  try {
+    const ex = $('rExam').value, d = await call('tApiAnswerStats', T.code, q.id, ex);
+    const t = el('table', {}, [el('tr', {}, ['Cevap', 'Aday', 'Oran'].map((h, i) => el('th', { cls: i === 1 ? 'n' : '', text: h })))].concat(d.options.map(o => { const p = pct(o.n, d.n); return el('tr', {}, [
+      el('td', {}, [el('span', { cls: 'chip ' + (o.right ? 'ok' : ''), text: (o.right ? '✓ ' : '') + o.text })]), el('td', { cls: 'n', text: String(o.n) }),
+      el('td', {}, [el('div', { style: 'display:flex;gap:8px;align-items:center' }, [el('div', { cls: 'bar' }, [el('i', { cls: o.right ? '' : 'mid', style: 'width:' + p + '%' })]), fmtPct(p)])])]); })));
+    openAns('Cevap dağılımı · ' + d.id, (ex ? ex : 'Yetkili olduğunuz tüm sınavlar') + ' · ' + d.n + ' aday, ' + d.blank + ' boş. ✓ doğru cevap. Çoklu seçimde bir aday birden fazla şık seçtiği için oranların toplamı %100\'ü aşar.',
+      [el('div', { cls: 'atext', text: d.text }), t]);
+  } catch (e) { toast(e.message); }
+}
+$('ansCsv').onclick = async () => {
+  try {
+    const rows = await call('tApiAnswersAll', T.code, $('rExam').value);
+    if (!rows.length) { toast('Henüz cevap yok.'); return; }
+    const safe = v => typeof v === 'number' ? num(v) : /^[=+@-]/.test(v || '') ? "'" + v : v;
+    downloadCsv('cevaplar.csv', ['Ad Soyad', 'Kod', 'Sınav', 'Soru', 'Soru metni', 'Verilen cevap', 'Doğru cevap', 'Sonuç', 'Alınan puan', 'Soru puanı', 'Teslim'], rows.map(r => r.map(safe)));
+  } catch (e) { toast(e.message); }
+};
 $('csv').onclick = () => {
   const rows = currentResults();
   const q = v => '"' + String(v).replace(/"/g, '""') + '"';
@@ -1606,7 +1670,7 @@ $('iDo').onclick = async () => {
   finally { $('iDo').disabled = false; busy(false); }
 };
 $('iDl').onclick = () => downloadCsv('yeni-ogrenci-kodlari.csv', ['Ad Soyad', 'E-posta', 'Kod', 'Açıklama'], T.imp.added.map(a => [a.name, a.email, a.code, a.note]));
-document.addEventListener('keydown', e => { if (e.key === 'Escape') ['qModal', 'eModal', 'sModal', 'tModal', 'iModal', 'kModal', 'gModal'].forEach(id => $(id).classList.add('hidden')); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') ['qModal', 'eModal', 'sModal', 'tModal', 'iModal', 'kModal', 'gModal', 'ansModal'].forEach(id => $(id).classList.add('hidden')); });
 </script>
 
 </body>

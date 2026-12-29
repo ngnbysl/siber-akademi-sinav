@@ -1291,6 +1291,62 @@ function tApiResults(code) {
   return { exams: ids, results: rows_(TAB.RESULTS).filter(r => ids[String(r[1]).trim()]).map(resultRow_).map(addFlags_(sessionFlags_())), questions: questionStats_(ids) };
 }
 
+/** Çoklu seçim cevabını parçalarına ayırır: "A) 21 | C) 80" -> ["A) 21", "C) 80"]. Diğer cevaplar tek parçadır. */
+function answerParts_(v) { return String(v == null ? '' : v).split(/ \| (?=[A-Z]\) )/).map(x => x.trim()).filter(Boolean); }
+
+/** Teslim anında kaydedilen cevap satırı. Soru sonradan değişse de adayın gördüğü cevaplar gösterilir. */
+function answerRow_(r, qmap) {
+  const id = String(r[4]).trim(), q = qmap[id], file = String(r[6]) === FILE_MARK, given = String(r[5] == null ? '' : r[5]).trim(), n = Number(r[7]);
+  return { exam: String(r[1]).trim(), code: normCode_(r[2]), id: id, type: q ? q.type : '', text: q ? plain_(q.text) : '(silinmiş soru)', file: file,
+    given: file ? [given].filter(Boolean) : answerParts_(given), correct: file ? [] : answerParts_(r[6]), points: Number(r[8]) || 0, max: Number(r[9]) || 0,
+    status: !given ? 'bos' : file ? 'dosya' : n === 1 ? 'dogru' : n > 0 ? 'kismen' : 'yanlis' };
+}
+
+/** Bir adayın teslim ettiği cevaplar, kendi sınavındaki soru sırasıyla. */
+function tApiAnswers(code, examId, studentCode) {
+  const e = examFor_(findTeacher_(code), examId), c = normCode_(studentCode), qmap = indexBy_(readQuestions_(), 'id'), grades = gradesOf_(e.id, c);
+  const s = findSession_(c, e.id), order = {};
+  if (s) s.plan.forEach((p, i) => { order[p.id] = i; });
+  const at = x => order[x.id] === undefined ? 999 : order[x.id];
+  return rows_(TAB.ANSWERS).filter(r => String(r[1]).trim() === e.id && normCode_(r[2]) === c).map(r => answerRow_(r, qmap))
+    .map(x => Object.assign(x, { pending: x.file && x.status !== 'bos' && !grades[x.id] })).sort((a, b) => at(a) - at(b));
+}
+
+/** Yetkili olunan sınavların (ya da examId verilirse yalnızca onun) kimlikleri. */
+function examIds_(t, examId) {
+  if (examId) return { [examFor_(t, examId).id]: true };
+  const ids = {};
+  readExams_().filter(e => canExam_(t, e)).forEach(e => { ids[e.id] = true; });
+  return ids;
+}
+
+/** Bir soruda her şıkkı (kısa cevapta her cevabı) kaç adayın verdiği. Seçilmeyen şıklar da listelenir. */
+function tApiAnswerStats(code, qid, examId) {
+  const ids = examIds_(findTeacher_(code), examId), id = String(qid || '').trim(), qmap = indexBy_(readQuestions_(), 'id'), q = qmap[id];
+  const m = {}, add = k => m[k] || (m[k] = { text: k, n: 0, right: false });
+  let n = 0, blank = 0;
+  rows_(TAB.ANSWERS).forEach(r => {
+    if (String(r[4]).trim() !== id || !ids[String(r[1]).trim()] || String(r[6]) === FILE_MARK) return;
+    const x = answerRow_(r, qmap);
+    n++;
+    if (!x.given.length) blank++;
+    x.given.forEach(g => { const o = add(g); o.n++; if (x.status === 'dogru') o.right = true; });
+    x.correct.forEach(g => { add(g).right = true; });
+  });
+  if (n && q && hasOptions_(q.type)) q.letters.forEach(l => add(displayAnswer_(q, l)));
+  return { id: id, text: q ? plain_(q.text) : '', n: n, blank: blank, options: Object.keys(m).map(k => m[k]).sort((a, b) => b.n - a.n || a.text.localeCompare(b.text, 'tr')).slice(0, 60) };
+}
+
+/** İndirilecek liste: yetkili olunan sınavlardaki bütün cevaplar. */
+function tApiAnswersAll(code, examId) {
+  const ids = examIds_(findTeacher_(code), examId), qmap = indexBy_(readQuestions_(), 'id'), names = {};
+  rows_(TAB.RESULTS).forEach(r => { names[normCode_(r[2])] = String(r[3] || '').trim(); });
+  return rows_(TAB.ANSWERS).filter(r => ids[String(r[1]).trim()]).map(r => {
+    const x = answerRow_(r, qmap);
+    return [names[x.code] || x.code, x.code, x.exam, x.id, x.text, x.given.join(' | '), x.correct.join(' | '), { bos: 'Boş', dosya: 'Dosya', dogru: 'Doğru', kismen: 'Kısmen', yanlis: 'Yanlış' }[x.status], x.points, x.max, isDate_(r[0]) ? fmtDate_(r[0]) : String(r[0])];
+  });
+}
+
 /** {'KOD|SINAV': {ips, devices, blocked}}: sınav sürerken görülen farklı ağ ve cihaz sayısı, engellenen ikinci giriş. */
 function sessionFlags_() {
   const m = {};

@@ -274,6 +274,17 @@ const A = 'YONETICI';
     const R = C('tApiResults', T), r = R.results.find(x => x.code === k), st = R.questions.find(q => q.id === ids[0]);
     assert.deepStrictEqual([r.score, r.right, r.partial, r.wrong, r.blank], [5, 0, 1, 1, 0]);
     assert.deepStrictEqual([st.right, st.partial, st.rate], [0, 1, 50]);
+    // Aday cevapları, dağılım ve indirme
+    const a = C('tApiAnswers', T, X, k);
+    assert.deepStrictEqual(a.map(x => [x.id, x.given, x.correct, x.status, x.points, x.max]), [[ids[0], ['A) 1', 'C) 3'], ['A) 1', 'B) 2'], 'kismen', 5, 10], [ids[1], ['A) 1', 'C) 3'], ['A) 1', 'B) 2'], 'yanlis', 0, 10]]);
+    const ds = C('tApiAnswerStats', T, ids[0], X);
+    assert.deepStrictEqual([ds.n, ds.blank, ds.options.map(o => [o.text, o.n, o.right])], [1, 0, [['A) 1', 1, true], ['C) 3', 1, false], ['B) 2', 0, true], ['D) 4', 0, false]]]);
+    assert.strictEqual(C('tApiAnswersAll', T, X).length, 2);
+    ['tApiAnswers', 'tApiAnswersAll'].forEach(f => assert.throws(() => C(f, 'EGITMEN2', X, k), /yetkiniz/));
+    assert.throws(() => C('tApiAnswerStats', 'EGITMEN2', ids[0], X), /yetkiniz/);
+    assert.strictEqual(C('tApiAnswerStats', 'EGITMEN2', ids[0], '').n, 0, 'yetkisiz sınavın cevapları sayılmaz');
+    assert.ok(C('tApiAnswersAll', 'EGITMEN2', '').every(r => r[2] !== X));
+    [['tApiAnswers', k, X, k], ['tApiAnswerStats', k, ids[0], ''], ['tApiAnswersAll', k, '']].forEach(([f, ...z]) => assert.throws(() => C(f, ...z), /bulunamadı/), 'öğrenci göremez');
   }
 
   /* Sayfalarda aynı kimlik iki kez kullanılmamalı */

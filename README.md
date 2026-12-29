@@ -31,6 +31,7 @@ Kendi sunucunuzda çalışan çevrim içi sınav sistemi. Öğrenciler, eğitmen
 - **Teslimler ve puanlama:** kimin hangi soruya dosya yüklediğini görür, dosyaları tek tek ya da ZIP olarak indirir, puan ve not girer. Birebir aynı dosyayı teslim edenler işaretlenir.
 - **Sonuçlar:** diğer sorular otomatik puanlanır. Dosya soruları puanlanana kadar sonuç "puan bekliyor" görünür.
 
+- **Aday cevapları:** Sonuçlar'da adayın satırındaki **Cevapları gör** ile her soruya verdiği cevap, doğru cevap ve puan açılır. Soru analizindeki **Cevap dağılımı** her şıkkı kaç adayın seçtiğini gösterir. **Cevapları indir (CSV)** hepsini tek dosyada verir.
 - **Şu an sınavda olanlar:** sınavın sayfasında kimlerin sınavda olduğu, IP adresleri ve uyarılar görünür. Öğrencinin cihazı bozulursa **Oturumu kapat** ile beklemeden başka cihazdan girmesi sağlanır.
 - Sınav sürerken IP adresi ya da cihazı değişen ve oturumu açıkken ikinci kez girilmeye çalışılan öğrenciler burada ve Sonuçlar'da ⚑ ile işaretlenir.
 
